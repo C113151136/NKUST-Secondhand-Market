@@ -1,5 +1,6 @@
 """瀏覽器實測：Demo 完整流程（訪客瀏覽 → 收藏 → 私訊即時收發 → 下單 → 接受 → 記錄約定 →
 雙方完成 → 互評 → 個人頁 → 檢舉 → 管理員下架 → 停權／解除 → 手機版畫面）。"""
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import re
 import sys

@@ -1,17 +1,20 @@
-"""產生測試資料（Faker）。
+"""產生示範資料：三個帳號，以及他們之間的商品、訂單、評價、收藏、訊息、檢舉、通知。
 
 用法：.venv\\Scripts\\python sql\\init_db.py --seed   （重建資料庫並灌資料）
       .venv\\Scripts\\python sql\\seed.py             （只灌資料，資料庫需是剛建好的空庫）
       .venv\\Scripts\\python sql\\seed.py --images-only（不動其他資料，只幫「還沒有圖片」的範例商品補上封面）
       .venv\\Scripts\\python sql\\seed.py --link-books （不動其他資料，只把舊版的範例書換成真實的書並連到 book 表）
 
-測試帳號（密碼都是 password123）：
-    管理員   admin@nkust.edu.tw
-    一般會員 c1131510{01..30}@nkust.edu.tw
+帳號從哪裡來：
+    sql/demo_accounts.json          自己的帳號（裡面有真實的信箱，所以不上傳；格式和範本相同）
+    sql/demo_accounts.example.json  範本：三個示範帳號 demo1～demo3@nkust.edu.tw，密碼 password
+    有前者就用前者，沒有就用範本。
 
 範例商品的封面照片放在 sql/seed_images/（來源與授權見該資料夾的 CREDITS.md），
 灌資料時每件商品各複製一份到 static/uploads/，檔名用隨機字串，跟使用者上傳的圖片一樣。
 每件各自一份檔案，是因為編輯商品刪圖時會刪掉實體檔案，共用同一個檔案會互相影響。
+
+自動測試用的是另一批假資料（tests/seed_fixture.py，30 位假會員），存在獨立的測試資料庫，和這裡無關。
 """
 import json
 import os
@@ -22,24 +25,17 @@ import sys
 from datetime import datetime, timedelta
 
 import pymysql
-from faker import Faker
 from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config  # noqa: E402
 
-random.seed(2026)
-fake = Faker("zh_TW")
-Faker.seed(2026)
-
-PASSWORD = "password123"
-MEMBER_COUNT = 30
-ITEM_COUNT = 150
-
 CONDITIONS = ["new", "like_new", "good", "fair", "poor"]
 CAMPUSES = ["建工", "燕巢", "第一", "楠梓", "旗津"]
 
 SQL_DIR = os.path.dirname(os.path.abspath(__file__))
+ACCOUNTS_FILE = os.path.join(SQL_DIR, "demo_accounts.json")
+ACCOUNTS_EXAMPLE_FILE = os.path.join(SQL_DIR, "demo_accounts.example.json")
 
 # 書籍類的範例商品用真實存在的書：資料是爬蟲從網路書店抓回來、存在 seed_books.json 的
 # （產生方式見 fetch_seed_books.py；灌資料時只讀這個檔，不連網路）。
@@ -106,9 +102,47 @@ SEED_IMAGES = {
     "瑜珈墊": "yoga-mat", "籃球": "basketball", "機車安全帽": "helmet", "咖啡手沖組": "pour-over",
 }
 
+CONDITION_TEXT = {
+    "new": "全新未拆封",
+    "like_new": "只用過幾次，幾乎全新",
+    "good": "正常使用痕跡，功能完全正常",
+    "fair": "有些使用痕跡，不影響使用",
+    "poor": "外觀有明顯磨損，介意者勿下",
+}
+
+# 面交地點只用每個校區幾乎一定有的通用地點，不寫特定大樓或店家名稱（無法確認是否真的存在）
+MEET_PLACES = {c: [f"{c}校區圖書館前", f"{c}校區學生餐廳", f"{c}校區校門口"] for c in CAMPUSES}
+
+# 測試用的假資料（tests/seed_fixture.py）用的評語
+GOOD_COMMENTS = ["很準時，東西跟描述一樣！", "人很好溝通順利", "交易愉快，推推", "物況很好，謝謝賣家",
+                 "很快就回訊息", "爽快的買家，推薦", None]
+BAD_COMMENTS = ["遲到了半小時", "東西跟照片有點落差", "回訊息很慢"]
+
+# ---------- 示範資料的規模 ----------
+# 書籍：每本書有幾個人在賣（順序對應 seed_books.json）。
+# 前三本三個人都有、接著三本有兩個人、其餘各一人，這樣比價頁才有得比。
+BOOK_SELLERS = [3, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1]
+OTHER_COUNTS = {"3C 電子": 11, "宿舍用品": 11, "服飾": 7, "其他": 10}     # 書以外每個分類幾件
+COMPLETED_OTHERS = 8                                                      # 書以外已成交的件數
+GROUP_SIZES = {"accepted": 3, "pending": 2, "rejected": 2, "cancelled": 2, "removed": 4}
+FAVORITES_PER_MEMBER = 6
+
+# 示範資料的評語：買家評賣家、賣家評買家各一組，才不會出現賣家說「謝謝賣家」
+BUYER_COMMENTS = ["很準時，東西跟描述一樣！", "物況很好，謝謝賣家", "人很好溝通順利", "很快就回訊息", "交易愉快，推推", None]
+SELLER_COMMENTS = ["爽快的買家，推薦", "很準時，交易愉快", "人很好溝通順利", "很快就回訊息", None]
+SOSO_COMMENTS = ["回訊息有點慢，不過交易順利", "面交時間改了一次，其他都很好"]
+REPORT_REASONS = ["照片與商品不符", "重複刊登", "商品分類放錯了"]
+
+
+def connect():
+    return pymysql.connect(
+        host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
+        password=Config.DB_PASSWORD, database=Config.DB_NAME, charset="utf8mb4",
+    )
+
 
 def attach_seed_image(cur, item_id, title):
-    """把範例照片複製一份到 static/uploads/（隨機檔名），並寫入 item_image 當封面。
+    """把範例照片複製一份到圖片資料夾（隨機檔名），並寫入 item_image 當封面。
     回傳是否有加圖（商品名稱不在對照表就略過）。"""
     image = SEED_IMAGES.get(title)
     if image is None:
@@ -117,8 +151,9 @@ def attach_seed_image(cur, item_id, title):
     os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
     shutil.copyfile(os.path.join(SEED_IMAGE_DIR, image + ".jpg"),
                     os.path.join(Config.UPLOAD_FOLDER, filename))
+    # 資料庫存的是相對於 static/ 的路徑，例如 uploads/3f2a...c9.jpg
     cur.execute("INSERT INTO item_image (item_id, file_path, sort_order) VALUES (%s, %s, 0)",
-                (item_id, f"uploads/{filename}"))
+                (item_id, f"{os.path.basename(Config.UPLOAD_FOLDER)}/{filename}"))
     return True
 
 
@@ -140,34 +175,111 @@ def insert_seed_books(cur):
     return book_ids
 
 
-CONDITION_TEXT = {
-    "new": "全新未拆封",
-    "like_new": "只用過幾次，幾乎全新",
-    "good": "正常使用痕跡，功能完全正常",
-    "fair": "有些使用痕跡，不影響使用",
-    "poor": "外觀有明顯磨損，介意者勿下",
-}
+# ---------------------------------------------------------
+# 示範帳號
+# ---------------------------------------------------------
+def load_accounts():
+    """讀示範帳號，回傳 (密碼, [{email, nickname, role}], 讀的是哪個檔)。
+    有 demo_accounts.json（自己的帳號，不上傳）就用它，沒有就用範本檔的三個示範帳號。"""
+    path = ACCOUNTS_FILE if os.path.exists(ACCOUNTS_FILE) else ACCOUNTS_EXAMPLE_FILE
+    name = os.path.basename(path)
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    password, members = data.get("password"), data.get("members", [])
 
-# 面交地點只用每個校區幾乎一定有的通用地點，不寫特定大樓或店家名稱（無法確認是否真的存在）
-MEET_PLACES = {c: [f"{c}校區圖書館前", f"{c}校區學生餐廳", f"{c}校區校門口"] for c in CAMPUSES}
+    domain = "@" + Config.SCHOOL_EMAIL_DOMAIN
+    if not password or len(password) < 8:
+        sys.exit(f"{name}：password 至少要 8 個字")
+    if len(members) < 3:
+        sys.exit(f"{name}：members 至少要 3 個帳號（買家、賣家、管理員各要有人）")
+    for m in members:
+        m.setdefault("role", "member")
+        if not str(m.get("email", "")).endswith(domain) or not m.get("nickname") or m["role"] not in ("member", "admin"):
+            sys.exit(f"{name}：每個帳號要有 {domain} 結尾的 email、nickname，role 只能是 member 或 admin")
+    if len({m["email"] for m in members}) != len(members):
+        sys.exit(f"{name}：email 不能重複")
+    if not any(m["role"] == "admin" for m in members):
+        sys.exit(f"{name}：至少要有一個帳號的 role 是 admin，不然進不了管理後台")
+    return password, members, name
 
-GOOD_COMMENTS = ["很準時，東西跟描述一樣！", "人很好溝通順利", "交易愉快，推推", "物況很好，謝謝賣家",
-                 "很快就回訊息", "爽快的買家，推薦", None]
-BAD_COMMENTS = ["遲到了半小時", "東西跟照片有點落差", "回訊息很慢"]
+
+# ---------------------------------------------------------
+# 示範資料：先排好「誰賣什麼、哪些已經賣掉」，再寫進資料庫
+# ---------------------------------------------------------
+def plan_items(n):
+    """排出每一件商品由誰賣。回傳 [{seller（第幾個帳號）, category, name, low, high, group}]。
+    每個人件數差不多，而且同一個人不會重複賣同一種東西。"""
+    plan, counts, taken = [], [0] * n, set()
+
+    def add(category, name, low, high):
+        turn = len(plan)
+        candidates = [s for s in range(n) if (s, name) not in taken] or list(range(n))
+        seller = min(candidates, key=lambda s: (counts[s], (s - turn) % n))    # 件數最少的人優先
+        counts[seller] += 1
+        taken.add((seller, name))
+        plan.append({"seller": seller, "category": category, "name": name, "low": low, "high": high,
+                     "group": "available"})
+
+    for (name, low, high), sellers in zip(CATALOG["書籍"], BOOK_SELLERS):
+        for _ in range(min(sellers, n)):
+            add("書籍", name, low, high)
+    for category, count in OTHER_COUNTS.items():
+        names = CATALOG[category]
+        for i in range(count):
+            add(category, *names[i % len(names)])
+    return plan
 
 
-def random_time(days_back_min, days_back_max):
-    delta = timedelta(days=random.uniform(days_back_min, days_back_max))
-    return (datetime.now() - delta).replace(microsecond=0)
+def assign_groups(plan, n, rng):
+    """決定哪些商品已成交、被預約、被拒絕或取消過、已下架（其餘都是上架中），每種情況輪流分給每個人。
+    回傳已成交的商品（依成交先後）。"""
+    completed, used_sellers = [], set()
+    # 每個人都在賣的那幾本書各賣掉一本，比價頁才有「過去成交」可以看；賣掉的人各不相同
+    for (name, _, _), sellers in zip(CATALOG["書籍"], BOOK_SELLERS):
+        if sellers < 3:
+            continue
+        copies = [e for e in plan if e["name"] == name]
+        entry = next((e for e in copies if e["seller"] not in used_sellers), copies[0])
+        used_sellers.add(entry["seller"])
+        entry["group"] = "completed"
+        completed.append(entry)
+
+    pool = [e for e in plan if e["category"] != "書籍"]
+    rng.shuffle(pool)
+
+    def left(category):
+        return sum(1 for e in pool if e["group"] == "available" and e["category"] == category)
+
+    def take(group, count, start):
+        taken = []
+        for i in range(count):
+            want = (start + i) % n
+            free = [e for e in pool if e["group"] == "available"]
+            candidates = [e for e in free if e["seller"] == want] or free
+            entry = max(candidates, key=lambda e: left(e["category"]))   # 從剩最多的分類拿，才不會把某個分類拿光
+            entry["group"] = group
+            taken.append(entry)
+        return taken
+
+    completed += take("completed", COMPLETED_OTHERS, start=len(completed))
+    for start, (group, count) in enumerate(GROUP_SIZES.items()):
+        take(group, count, start)
+    return completed
 
 
 def main():
-    conn = pymysql.connect(
-        host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
-        password=Config.DB_PASSWORD, database=Config.DB_NAME, charset="utf8mb4",
-    )
+    password, accounts, source = load_accounts()
+    n = len(accounts)
+    rng = random.Random(2026)     # 固定亂數種子：每次重建出來的示範資料都一樣
+    now = datetime.now().replace(microsecond=0)
+
+    def ago(days_min, days_max):
+        """幾天前的某個時間點（在 days_min～days_max 天之間隨機）。"""
+        return now - timedelta(seconds=int(rng.uniform(days_min, days_max) * 86400))
+
+    conn = connect()
     cur = conn.cursor()
-    password_hash = generate_password_hash(PASSWORD)  # 全部帳號共用同一個雜湊，加快速度
+    password_hash = generate_password_hash(password)   # 三個帳號用同一組密碼
 
     # ---------- 參照資料 ----------
     cur.execute("SELECT name, campus_id FROM campus")
@@ -176,132 +288,151 @@ def main():
     category_ids = dict(cur.fetchall())
 
     # ---------- 使用者 ----------
-    cur.execute(
-        "INSERT INTO users (email, password_hash, nickname, role, created_at) VALUES (%s, %s, %s, 'admin', %s)",
-        ("admin@nkust.edu.tw", password_hash, "管理員", random_time(90, 100)),
-    )
     member_ids = []
-    for n in range(1, MEMBER_COUNT + 1):
-        email = f"c1131510{n:02d}@nkust.edu.tw"
-        nickname = fake.last_name() + fake.first_name()[-1] + random.choice(["", "同學", "學長", "學姊", ""])
+    for account in accounts:
         cur.execute(
-            "INSERT INTO users (email, password_hash, nickname, created_at) VALUES (%s, %s, %s, %s)",
-            (email, password_hash, nickname, random_time(60, 90)),
+            "INSERT INTO users (email, password_hash, nickname, role, created_at) VALUES (%s, %s, %s, %s, %s)",
+            (account["email"], password_hash, account["nickname"], account["role"], ago(88, 98)),
         )
         member_ids.append(cur.lastrowid)
-    # 一個被停權的帳號，給管理後台展示
-    cur.execute("UPDATE users SET status = 'banned' WHERE user_id = %s", (member_ids[-1],))
-    active_members = member_ids[:-1]
 
     # ---------- 書籍資料（爬蟲抓回來的，見 seed_books.json）----------
     book_ids = insert_seed_books(cur)   # 書名 → book_id
 
     # ---------- 商品 ----------
-    items = []  # (item_id, seller_id, price, campus_name, created_at)
-    for _ in range(ITEM_COUNT):
-        category = random.choice(list(CATALOG))
-        name, low, high = random.choice(CATALOG[category])
-        condition = random.choice(CONDITIONS)
-        campus = random.choice(CAMPUSES)
-        price = round(random.randint(low, high), -1)
-        seller = random.choice(active_members)
-        created = random_time(1, 60)
+    plan = plan_items(n)
+    completed = assign_groups(plan, n, rng)
+
+    # 上架時間：已成交的由舊到新平均分布在近三個月（統計圖才有好幾個月的資料），最後一筆最近
+    for j, entry in enumerate(completed):
+        newest = 83 - j * 75 / max(len(completed) - 1, 1)
+        entry["created"] = ago(newest, newest + 3)
+    created_range = {"removed": (10, 60), "rejected": (8, 30), "cancelled": (8, 30),
+                     "accepted": (3, 12), "pending": (2, 8), "available": (0.2, 45)}
+    for entry in plan:
+        if entry["group"] != "completed":
+            entry["created"] = ago(*created_range[entry["group"]])
+
+    for entry in sorted(plan, key=lambda e: e["created"]):     # 依上架時間寫入，編號越大越新
+        condition = rng.choices(CONDITIONS, weights=[1, 3, 4, 2, 1])[0]
+        campus = rng.choice(CAMPUSES)
+        price = round(rng.randint(entry["low"], entry["high"]), -1)
+        name = entry["name"]
         description = (
             f"{name}，{CONDITION_TEXT[condition]}。\n"
             f"可在{campus}校區面交，時間可以再討論。\n"
-            f"{random.choice(['不議價，謝謝', '小議可', '誠可議', '急售，便宜賣'])}。"
+            f"{rng.choice(['不議價，謝謝', '小議可', '誠可議', '急售，便宜賣'])}。"
         )
         cur.execute(
             """INSERT INTO item (seller_id, category_id, campus_id, book_id, title, description,
                                  price, item_condition, created_at)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             # book_ids.get：書籍類的商品連到那本書，其他分類是 None
-            (seller, category_ids[category], campus_ids[campus], book_ids.get(name), name, description,
-             price, condition, created),
+            (member_ids[entry["seller"]], category_ids[entry["category"]], campus_ids[campus],
+             book_ids.get(name), name, description, price, condition, entry["created"]),
         )
-        items.append((cur.lastrowid, seller, price, campus, created))
-        attach_seed_image(cur, cur.lastrowid, name)
-
-    random.shuffle(items)
-    pools = {
-        "completed": items[0:25],
-        "accepted": items[25:31],
-        "pending": items[31:37],
-        "rejected": items[37:42],
-        "cancelled": items[42:47],
-        "removed": items[47:52],
-    }
+        entry.update(item_id=cur.lastrowid, price=price, campus=campus)
+        attach_seed_image(cur, entry["item_id"], name)
 
     # ---------- 訂單 ----------
     # 直接寫入最終狀態；商品狀態手動對齊（觸發程序只在 UPDATE 訂單時作用）
     item_status = {"completed": "sold", "accepted": "reserved", "pending": "reserved",
                    "rejected": "available", "cancelled": "available"}
-    order_rows = []  # (order_id, status, item_id, buyer, seller, campus, order_time)
-    for status, pool in pools.items():
-        if status == "removed":
-            continue
-        for item_id, seller, price, campus, created in pool:
-            buyer = random.choice([m for m in active_members if m != seller])
-            order_time = created + timedelta(hours=random.uniform(2, 72))
-            order_time = min(order_time, datetime.now() - timedelta(hours=1)).replace(microsecond=0)
+    orders = []   # {order_id, status, entry, buyer（第幾個帳號）, seller, time}
+    for status in item_status:
+        entries = completed if status == "completed" else [e for e in plan if e["group"] == status]
+        for j, entry in enumerate(entries):
+            seller = entry["seller"]
+            buyer = (seller + 1 + (j // n) % (n - 1)) % n      # 輪流由其他人來買
+            order_time = min(entry["created"] + timedelta(hours=rng.uniform(2, 72)), now - timedelta(hours=1))
+            order_time = order_time.replace(microsecond=0)
             meet_time = meet_place = None
             if status in ("accepted", "completed"):
-                meet_time = (order_time + timedelta(days=random.randint(1, 3))).replace(
-                    hour=random.choice([10, 12, 13, 17, 18]), minute=0, second=0)
-                meet_place = random.choice(MEET_PLACES[campus])
+                meet_time = (order_time + timedelta(days=rng.randint(1, 3))).replace(
+                    hour=rng.choice([10, 12, 13, 17, 18]), minute=0, second=0)
+                meet_place = rng.choice(MEET_PLACES[entry["campus"]])
             done = status == "completed"
             if done:  # 已完成的面交時間一定在過去
-                meet_time = min(meet_time, datetime.now().replace(minute=0, second=0, microsecond=0)
-                                - timedelta(hours=2))
-            final_price = price - random.choice([0, 0, 0, 10, 20, 50]) if done else price
+                meet_time = min(meet_time, now.replace(minute=0, second=0) - timedelta(hours=2))
+            final_price = entry["price"] - rng.choice([0, 0, 0, 10, 20, 50]) if done else entry["price"]
             cur.execute(
                 """INSERT INTO orders (item_id, buyer_id, final_price, status, meet_time, meet_place,
                                        buyer_confirmed, seller_confirmed, created_at)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (item_id, buyer, max(final_price, 0), status, meet_time, meet_place,
+                (entry["item_id"], member_ids[buyer], max(final_price, 0), status, meet_time, meet_place,
                  done, done, order_time),
             )
-            order_rows.append((cur.lastrowid, status, item_id, buyer, seller, campus, order_time))
-            cur.execute("UPDATE item SET status = %s WHERE item_id = %s", (item_status[status], item_id))
+            orders.append({"order_id": cur.lastrowid, "status": status, "entry": entry,
+                           "buyer": buyer, "seller": seller, "time": order_time})
+            cur.execute("UPDATE item SET status = %s WHERE item_id = %s", (item_status[status], entry["item_id"]))
 
-    for item_id, *_ in pools["removed"]:
-        cur.execute("UPDATE item SET status = 'removed' WHERE item_id = %s", (item_id,))
+    removed = [e for e in plan if e["group"] == "removed"]
+    for entry in removed:
+        cur.execute("UPDATE item SET status = 'removed' WHERE item_id = %s", (entry["item_id"],))
 
     # ---------- 評價（INSERT 會觸發 trg_review_after_insert 更新信用分數）----------
+    # 最近成交的那一筆還沒有人評價、前一筆只有買家評了，登入後可以直接示範「評價」
     review_count = 0
-    for order_id, status, item_id, buyer, seller, campus, _ in order_rows:
-        if status != "completed":
-            continue
-        for reviewer, reviewee in ((buyer, seller), (seller, buyer)):
-            if random.random() < 0.85:  # 少數人沒評價
-                score = random.choices([5, 4, 3, 2, 1], weights=[50, 30, 12, 5, 3])[0]
-                comment = random.choice(GOOD_COMMENTS if score >= 4 else BAD_COMMENTS)
-                cur.execute(
-                    "INSERT INTO review (order_id, reviewer_id, reviewee_id, score, comment) VALUES (%s, %s, %s, %s, %s)",
-                    (order_id, reviewer, reviewee, score, comment),
-                )
-                review_count += 1
-
-    # ---------- 收藏 ----------
-    fav_count = 0
-    for _ in range(200):
-        item_id, seller, *_ = random.choice(items)
-        user = random.choice(active_members)
-        if user != seller:
+    done_orders = [o for o in orders if o["status"] == "completed"]
+    for j, order in enumerate(done_orders):
+        sides = [("buyer", "seller", BUYER_COMMENTS), ("seller", "buyer", SELLER_COMMENTS)]
+        if j == len(done_orders) - 1:
+            sides = []
+        elif j == len(done_orders) - 2:
+            sides = sides[:1]
+        for reviewer, reviewee, comments in sides:
+            score = rng.choices([5, 4, 3], weights=[55, 35, 10])[0]
+            comment = rng.choice(comments if score >= 4 else SOSO_COMMENTS)
             cur.execute(
-                "INSERT IGNORE INTO favorite (user_id, item_id, created_at) VALUES (%s, %s, %s)",
-                (user, item_id, random_time(0, 20)),
+                "INSERT INTO review (order_id, reviewer_id, reviewee_id, score, comment) VALUES (%s, %s, %s, %s, %s)",
+                (order["order_id"], member_ids[order[reviewer]], member_ids[order[reviewee]], score, comment),
             )
-            fav_count += cur.rowcount
+            review_count += 1
+
+    # ---------- 收藏（每個人收藏幾件別人上架中的商品）----------
+    plain = [e for e in plan if e["group"] == "available"]     # 上架中、沒有任何訂單紀錄的商品
+    favorites = []   # (第幾個帳號, 商品)
+    for user in range(n):
+        for entry in rng.sample([e for e in plain if e["seller"] != user], FAVORITES_PER_MEMBER):
+            liked_at = min(max(entry["created"] + timedelta(hours=1), ago(0, 20)), now)
+            cur.execute("INSERT INTO favorite (user_id, item_id, created_at) VALUES (%s, %s, %s)",
+                        (member_ids[user], entry["item_id"], liked_at))
+            favorites.append((user, entry))
+
+    # ---------- 降價（UPDATE 會觸發 trg_item_price_drop，自動通知收藏的人）----------
+    # 讓前兩個帳號各有一件收藏的商品降價，登入後通知裡就看得到「降價通知」
+    price_drops = 0
+    for user in range(min(2, n)):
+        entry = next(e for u, e in favorites if u == user and "dropped" not in e)
+        entry["dropped"] = True
+        drop = max(int(round(entry["price"] * 0.1, -1)), 10)     # 降一成，四捨五入到十位
+        cur.execute("UPDATE item SET price = price - %s WHERE item_id = %s", (drop, entry["item_id"]))
+        entry["price"] -= drop
+        price_drops += 1
 
     # ---------- 對話與訊息（進行中與已完成的訂單）----------
     msg_count = 0
-    for order_id, status, item_id, buyer, seller, campus, order_time in order_rows:
-        if status not in ("accepted", "completed", "pending"):
-            continue
-        cur.execute("INSERT INTO conversation (item_id, buyer_id) VALUES (%s, %s)", (item_id, buyer))
+
+    def add_messages(entry, buyer, script, start, last_unread):
+        nonlocal msg_count
+        cur.execute("INSERT INTO conversation (item_id, buyer_id) VALUES (%s, %s)",
+                    (entry["item_id"], member_ids[buyer]))
         conv_id = cur.lastrowid
-        place = random.choice(MEET_PLACES[campus])
+        t = start
+        for i, (sender, content) in enumerate(script):
+            t += timedelta(minutes=rng.randint(1, 90))
+            is_read = not (last_unread and i == len(script) - 1)
+            cur.execute(
+                "INSERT INTO message (conv_id, sender_id, content, is_read, sent_at) VALUES (%s, %s, %s, %s, %s)",
+                (conv_id, member_ids[sender], content, is_read, min(t, now)),
+            )
+            msg_count += 1
+
+    for order in orders:
+        if order["status"] not in ("accepted", "completed", "pending"):
+            continue
+        buyer, seller = order["buyer"], order["seller"]
+        place = rng.choice(MEET_PLACES[order["entry"]["campus"]])
         script = [
             (buyer, "你好，請問商品還在嗎？"),
             (seller, "還在喔！"),
@@ -309,58 +440,76 @@ def main():
             (seller, "可以，明天中午 12 點方便嗎？"),
             (buyer, "沒問題，明天見！"),
         ]
-        if status == "pending":
-            script = script[:1]
-        t = order_time
-        for sender, content in script:
-            t += timedelta(minutes=random.randint(1, 90))
-            is_read = status != "pending"
-            cur.execute(
-                "INSERT INTO message (conv_id, sender_id, content, is_read, sent_at) VALUES (%s, %s, %s, %s, %s)",
-                (conv_id, sender, content, is_read, min(t, datetime.now())),
-            )
-            msg_count += 1
+        pending = order["status"] == "pending"
+        add_messages(order["entry"], buyer, script[:1] if pending else script, order["time"], last_unread=pending)
 
-    # ---------- 檢舉 ----------
-    reasons = ["疑似販賣盜版書", "價格明顯不合理，疑似詐騙", "照片與商品不符", "重複刊登", "違禁品"]
-    for i, reason in enumerate(reasons):
-        item_id, seller, *_ = random.choice(items)
-        reporter = random.choice([m for m in active_members if m != seller])
-        cur.execute(
-            "INSERT INTO report (reporter_id, item_id, reason, status) VALUES (%s, %s, %s, %s)",
-            (reporter, item_id, reason, "resolved" if i == 0 else "pending"),
-        )
+    # 兩個還沒下單、只是先問問看的對話（各留一則未讀訊息，導覽列會有未讀數）
+    asked = []
+    for seller, buyer in ((0, 1), (2 % n, 0)):
+        entry = next(e for e in plain if e["seller"] == seller and e not in asked and "dropped" not in e)
+        asked.append(entry)
+        script = [(buyer, f"你好，請問「{entry['name']}」還在嗎？可以小議嗎？")]
+        if seller != 0:
+            script.append((seller, f"還在喔，{entry['campus']}校區面交的話可以算你便宜一點"))
+        add_messages(entry, buyer, script, ago(0.3, 2), last_unread=True)
 
-    # ---------- 通知 ----------
-    for order_id, status, item_id, buyer, seller, campus, order_time in order_rows:
-        if status == "pending":
+    # ---------- 檢舉（一筆已處理：對應一件已下架的商品；兩筆待處理，登入管理員可以示範處理）----------
+    is_admin = [a["role"] == "admin" for a in accounts]
+    admins = [member_ids[i] for i in range(n) if is_admin[i]]
+    report_targets = [(removed[0], "resolved")]
+    for seller in range(n):
+        if not is_admin[seller] and len(report_targets) < len(REPORT_REASONS):
+            entry = next(e for e in plain if e["seller"] == seller and e["category"] != "書籍"
+                         and e not in asked and "dropped" not in e)
+            report_targets.append((entry, "pending"))
+    for (entry, status), reason in zip(report_targets, REPORT_REASONS):
+        # 檢舉的人：賣家以外的一般會員優先（管理員是處理檢舉的人）
+        others = [i for i in range(n) if i != entry["seller"]]
+        reporter = next((i for i in others if not is_admin[i]), others[0])
+        cur.execute("INSERT INTO report (reporter_id, item_id, reason, status) VALUES (%s, %s, %s, %s)",
+                    (member_ids[reporter], entry["item_id"], reason, status))
+        if status == "pending":      # 和網站上送出檢舉時一樣，通知管理員
+            for admin_id in admins:
+                cur.execute("INSERT INTO notification (user_id, type, content, created_at) VALUES (%s, 'report', %s, %s)",
+                            (admin_id, f"新檢舉：「{entry['name']}」{reason}", ago(0.1, 1)))
+
+    # ---------- 訂單的通知（文字和網站實際發出的一樣）----------
+    for order in orders:
+        title, order_id = order["entry"]["name"], order["order_id"]
+        buyer_id, seller_id = member_ids[order["buyer"]], member_ids[order["seller"]]
+        buyer_name = accounts[order["buyer"]]["nickname"]
+        if order["status"] == "pending":
             cur.execute(
                 "INSERT INTO notification (user_id, type, content, created_at) VALUES (%s, 'order', %s, %s)",
-                (seller, f"有人想買你的商品（訂單 #{order_id}），請到「我賣的」確認。", order_time),
+                (seller_id, f"{buyer_name} 想買你的「{title}」（訂單 #{order_id}），請盡快確認。", order["time"]),
             )
-        elif status == "rejected":
+        elif order["status"] == "accepted":
+            cur.execute(
+                "INSERT INTO notification (user_id, type, content, created_at) VALUES (%s, 'order', %s, %s)",
+                (buyer_id, f"賣家接受了你的訂單 #{order_id}「{title}」，請透過站內訊息約面交時間與地點。",
+                 order["time"] + timedelta(hours=2)),
+            )
+        elif order["status"] == "rejected":
             cur.execute(
                 "INSERT INTO notification (user_id, type, content, is_read, created_at) VALUES (%s, 'order', %s, TRUE, %s)",
-                (buyer, f"賣家婉拒了你的訂單 #{order_id}。", order_time + timedelta(hours=3)),
+                (buyer_id, f"賣家婉拒了你的訂單 #{order_id}「{title}」。", order["time"] + timedelta(hours=3)),
             )
 
     conn.commit()
     conn.close()
 
+    admin_names = "、".join(a["nickname"] for a in accounts if a["role"] == "admin")
     print(
-        f"✓ 測試資料：會員 {MEMBER_COUNT} + 管理員 1、商品 {ITEM_COUNT}、訂單 {len(order_rows)}、"
-        f"評價 {review_count}、收藏 {fav_count}、訊息 {msg_count}"
+        f"✓ 示範資料：帳號 {n}（管理員：{admin_names}）、商品 {len(plan)}、訂單 {len(orders)}、評價 {review_count}、"
+        f"收藏 {len(favorites)}、訊息 {msg_count}、降價通知 {price_drops}"
     )
-    print(f"  測試帳號：admin@nkust.edu.tw / c113151001@nkust.edu.tw，密碼皆為 {PASSWORD}")
+    print(f"  帳號來自 sql/{source}：" + "、".join(a["email"] for a in accounts))
 
 
 def add_images_only():
     """不重建資料庫，只幫「完全沒有圖片」且名稱在對照表內的商品補封面。
     使用者自己刊登的商品一定有圖（刊登時必填），所以不會被動到；重複執行也不會重複加。"""
-    conn = pymysql.connect(
-        host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
-        password=Config.DB_PASSWORD, database=Config.DB_NAME, charset="utf8mb4",
-    )
+    conn = connect()
     cur = conn.cursor()
     cur.execute(
         """SELECT i.item_id, i.title FROM item i
@@ -382,10 +531,7 @@ def link_books_only():
     只處理「書籍分類、名稱和舊範例完全相同、而且還沒連到書」的商品；
     只改名稱、說明裡的書名和 book_id，價格、狀態、訂單、圖片都不動。重複執行不會重複改。
     """
-    conn = pymysql.connect(
-        host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
-        password=Config.DB_PASSWORD, database=Config.DB_NAME, charset="utf8mb4",
-    )
+    conn = connect()
     cur = conn.cursor()
     changed = 0
     try:

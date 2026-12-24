@@ -1,3 +1,4 @@
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import re
 import sys
@@ -15,6 +16,7 @@ use_csrf_client(app)
 
 results = []
 UPLOAD_DIR = app.config["UPLOAD_FOLDER"]
+SUBDIR = os.path.basename(UPLOAD_DIR)      # 資料庫存的路徑是「資料夾名稱/檔名」；正式是 uploads，測試是 uploads_test
 FIELDS = {"title": "上傳測試", "description": "說明", "price": "100",
           "item_condition": "good", "category_id": "1", "campus_id": "1"}
 
@@ -87,8 +89,8 @@ try:
                      (new["item_id"],))
     check("資料庫存了 4 筆，sort_order 依選檔順序 0,1,2,3", [r_["sort_order"] for r_ in rows] == [0, 1, 2, 3])
     names = [r_["file_path"] for r_ in rows]
-    check("路徑格式 uploads/<32 位隨機>.<副檔名>",
-          all(re.fullmatch(r"uploads/[0-9a-f]{32}\.(jpg|png|webp|gif)", p) for p in names), names[0])
+    check("路徑格式 <圖片資料夾>/<32 位隨機>.<副檔名>",
+          all(re.fullmatch(re.escape(SUBDIR) + r"/[0-9a-f]{32}\.(jpg|png|webp|gif)", p) for p in names), names[0])
     check("副檔名依「內容」決定（封面.png 其實是 JPEG → 存成 .jpg）",
           [p.rsplit(".", 1)[1] for p in names] == ["jpg", "png", "webp", "gif"])
     check("不使用原始檔名（中文、../ 都不會出現在路徑）",
@@ -104,7 +106,7 @@ try:
     r = c.get("/" + "static/" + names[0])
     check("圖片網址可以開啟", r.status_code == 200 and r.data == JPG)
     r.close()  # 關閉檔案（Windows 上沒關會無法刪除）
-    first_cover = re.search(r'<img src="(/static/uploads/[^"]+)" class="card-img-top', text(c.get("/")))
+    first_cover = re.search(r'<img src="(/static/' + re.escape(SUBDIR) + r'/[^"]+)" class="card-img-top', text(c.get("/")))
     check("首頁第一張卡片顯示封面（第 1 張圖）", first_cover is not None and first_cover.group(1) == "/static/" + names[0])
 
     # ---------- 模擬資料庫寫入失敗：交易要整個 ROLLBACK、圖檔要刪掉 ----------

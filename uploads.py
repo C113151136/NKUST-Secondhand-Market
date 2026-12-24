@@ -86,7 +86,7 @@ def save_images(files, types):
         for f, ext in zip(files, types):
             filename = f"{secrets.token_hex(16)}.{ext}"
             f.save(os.path.join(folder, filename))
-            paths.append(f"uploads/{filename}")
+            paths.append(f"{os.path.basename(folder)}/{filename}")   # 例如 uploads/3f2a...c9.jpg
     except Exception:
         delete_images(paths)
         raise

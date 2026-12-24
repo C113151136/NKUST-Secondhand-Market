@@ -1,3 +1,4 @@
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os, sys
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pwlib import BASE, browser, login, new_page, server, shot

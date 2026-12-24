@@ -16,17 +16,17 @@
    - 從 `.env.example` 產生 `.env`（`SECRET_KEY` 自動產生）
 3. MySQL 的 root 有設密碼時，第一次會停在「MySQL 登入失敗：.env 的 DB_PASSWORD 是空的」：
    用記事本打開 `.env`，填入 MySQL 的密碼（`DB_PASSWORD`），存檔後再對 `run.bat` 按兩下。
-4. 資料庫還沒建立時，會自動建立並填入測試資料，接著開啟 http://127.0.0.1:5000 。
+4. 資料庫還沒建立時，會自動建立並填入示範資料，接著開啟 http://127.0.0.1:5000 。
    之後每次啟動都是對 `run.bat` 按兩下；資料庫已經有資料就保留，不會重建。
 
-150 件範例商品都會附上封面照片，照片來自 Wikimedia Commons，來源與授權見 [sql/seed_images/CREDITS.md](sql/seed_images/CREDITS.md)。
+示範資料是 3 個帳號和他們之間的 60 件商品、訂單、評價、訊息。每件商品都附封面照片，照片來自 Wikimedia Commons，來源與授權見 [sql/seed_images/CREDITS.md](sql/seed_images/CREDITS.md)。
 書籍類的範例商品是 12 本真實存在的書，書名、作者、定價由爬蟲抓回來後存在 `sql/seed_books.json`，建立資料庫時不需要網路。
 
 | 指令 | 作用 |
 |---|---|
 | `run.bat --check` | 只做檢查與安裝，不啟動網站 |
 | `run.bat --dev` | 連測試用的套件（`requirements-dev.txt`）一起安裝 |
-| `run.bat --rebuild` | 刪掉資料庫重建並填入測試資料（要輸入 `YES` 才會執行） |
+| `run.bat --rebuild` | 刪掉資料庫重建並填入示範資料（要輸入 `YES` 才會執行） |
 | `run.bat --no-browser` | 啟動網站但不自動開瀏覽器 |
 
 **重建資料庫會刪掉整個 `secondhand_market` 資料庫，並清空 `static/uploads/` 的圖片。**
@@ -34,20 +34,32 @@
 
 也可以不經過 `run.bat`，手動執行：
 
-- 重建資料庫與測試資料：`.venv\Scripts\python sql\init_db.py --seed`
+- 重建資料庫與示範資料：`.venv\Scripts\python sql\init_db.py --seed`
 - 只替現有資料庫裡沒有圖的範例商品補照片、不動其他資料：`.venv\Scripts\python sql\seed.py --images-only`
 - 舊的資料庫（還沒有 `book` 表）不想重建時，補上新的表與欄位、不動現有資料：`.venv\Scripts\python sql\upgrade.py`，
   再執行 `.venv\Scripts\python sql\seed.py --link-books` 把舊的範例書換成真實的書
 - 單獨測試爬蟲：`.venv\Scripts\python -m crawler.books 9789861371955`
 - 只啟動網站：`.venv\Scripts\python app.py`
 
-## 測試帳號（密碼都是 `password123`）
+## 示範帳號（密碼都是 `password`）
 
 | 帳號 | 說明 |
 |---|---|
-| `admin@nkust.edu.tw` | 管理員（可進管理後台） |
-| `c113151001@nkust.edu.tw` ～ `c113151029@nkust.edu.tw` | 一般會員 |
-| `c113151030@nkust.edu.tw` | 已停權（無法登入） |
+| `demo1@nkust.edu.tw` | 會員兼管理員（可進管理後台） |
+| `demo2@nkust.edu.tw`、`demo3@nkust.edu.tw` | 一般會員 |
+
+三個帳號都有上架中的商品、進行中與已完成的訂單、評價、未讀訊息和通知，登入後可以直接操作每一種流程。
+
+想換成自己的帳號：把 `sql/demo_accounts.example.json` 複製成 `sql/demo_accounts.json`，改掉裡面的信箱、暱稱、密碼，
+再重建資料庫。`demo_accounts.json` 不會被 git 上傳。
+
+## 自動測試
+
+測試用的是另一個資料庫 `secondhand_market_test` 和另一個圖片資料夾 `static/uploads_test/`，
+裡面是 30 位假會員與 150 件商品（`tests/seed_fixture.py`，用 Faker 產生），不會動到上面的示範資料。
+
+- 全部跑一次：`bash tests/run_all.sh <專案資料夾>`（會先重建測試資料庫）
+- 只重建測試資料庫：`.venv\Scripts\python tests\setup_test_db.py`
 
 ## 功能
 
@@ -108,9 +120,11 @@ crawler/            爬蟲：books.py 用 ISBN 到網路書店抓書籍資料
 routes/             auth、items、orders、users、messages、admin、books（教科書專區）
 templates/          Jinja2 模板
 static/             CSS、上傳的圖片（uploads/）、Bootstrap 檔案（vendor/）
-sql/                schema、procedures、triggers、views、init_db.py、seed.py、upgrade.py（不清資料的升級）
+sql/                schema、procedures、triggers、views、init_db.py、seed.py（示範資料）、upgrade.py（不清資料的升級）
+sql/demo_accounts.example.json  示範帳號的範本
 sql/seed_books.json 範例書籍的資料（由 fetch_seed_books.py 用爬蟲產生）
 sql/seed_images/    範例商品的封面照片（38 張）與 CREDITS.md
+tests/              自動測試與瀏覽器實測（使用獨立的測試資料庫）
 run.bat             一鍵啟動（呼叫 setup_and_run.py）
 setup_and_run.py    檢查環境、安裝缺少的套件、建立設定檔與資料庫，然後啟動網站
 ```

@@ -1,3 +1,4 @@
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import sys
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:

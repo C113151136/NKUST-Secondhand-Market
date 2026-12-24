@@ -1,4 +1,5 @@
 """模擬沒有網路：擋掉所有不是本機的請求，檢查版面、圖示、下拉選單、彈出視窗、手機選單是否正常。"""
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import sys
 from pwlib import BASE, server, browser, new_page, login, shot
 tag = sys.argv[2] if len(sys.argv) > 2 else "x"

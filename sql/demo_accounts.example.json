@@ -1,0 +1,20 @@
+{
+  "password": "password",
+  "members": [
+    {
+      "email": "demo1@nkust.edu.tw",
+      "nickname": "示範會員甲",
+      "role": "admin"
+    },
+    {
+      "email": "demo2@nkust.edu.tw",
+      "nickname": "示範會員乙",
+      "role": "member"
+    },
+    {
+      "email": "demo3@nkust.edu.tw",
+      "nickname": "示範會員丙",
+      "role": "member"
+    }
+  ]
+}

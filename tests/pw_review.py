@@ -1,4 +1,5 @@
 """瀏覽器實測：下單 → 接受 → 雙方面交完成 → 雙方點星星評價。"""
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os, sys
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pwlib import BASE, browser, flash_text, login, new_page, server, shot

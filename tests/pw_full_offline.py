@@ -1,4 +1,5 @@
 """用「沒有網路」的狀態跑完整 Demo 流程（pw_full.py）：每個分頁都擋掉非本機的請求。"""
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os, runpy, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pwlib

@@ -4,7 +4,7 @@
     py setup_and_run.py              缺套件就安裝 → 啟動網站
     py setup_and_run.py --check      做完檢查與安裝就結束，不啟動網站
     py setup_and_run.py --dev        連測試用的套件（requirements-dev.txt）一起裝
-    py setup_and_run.py --rebuild    刪掉資料庫重建並填入測試資料（會先問一次）
+    py setup_and_run.py --rebuild    刪掉資料庫重建並填入示範資料（會先問一次）
 
 一切正常時不顯示任何訊息，只有真的在安裝、建立東西或出錯時才會印出來。
 套件清單以 requirements.txt 為準，這裡不另外寫一份；套件只裝進專案的 .venv，不動系統的 Python。
@@ -230,7 +230,7 @@ def build_database(cfg):
     if cfg.DB_NAME != SQL_DB_NAME:
         raise SetupError(f".env 的 DB_NAME 是「{cfg.DB_NAME}」，但 sql 檔只支援「{SQL_DB_NAME}」。\n"
                          f"  請把 DB_NAME 改回 {SQL_DB_NAME} 後再試一次。")
-    print("正在建立資料庫與測試資料…")
+    print("正在建立資料庫與示範資料…")
     # init_db.py 自己的進度訊息先收起來，失敗時才顯示
     result = subprocess.run([sys.executable, os.path.join(SQL_DIR, "init_db.py"), "--seed"], cwd=ROOT,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
@@ -325,7 +325,7 @@ def main():
     parser = argparse.ArgumentParser(description="安裝缺少的套件，然後啟動網站。")
     parser.add_argument("--check", action="store_true", help="只做檢查與安裝，不啟動網站")
     parser.add_argument("--dev", action="store_true", help="連測試用的套件一起安裝")
-    parser.add_argument("--rebuild", action="store_true", help="刪掉資料庫重建並填入測試資料（會先問一次）")
+    parser.add_argument("--rebuild", action="store_true", help="刪掉資料庫重建並填入示範資料（會先問一次）")
     parser.add_argument("--no-browser", action="store_true", help="不自動開啟瀏覽器")
     args = parser.parse_args()
 

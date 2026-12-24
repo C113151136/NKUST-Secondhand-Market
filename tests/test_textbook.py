@@ -2,6 +2,7 @@
 
 需要查書的地方都換成假的爬蟲，不會真的連到書店。
 """
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import re
 import sys

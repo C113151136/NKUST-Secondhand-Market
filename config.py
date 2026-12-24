@@ -21,8 +21,8 @@ class Config:
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
     DB_NAME = os.getenv("DB_NAME", "secondhand_market")
 
-    # 上傳圖片
-    UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
+    # 上傳圖片：存在 static/uploads/。自動測試會把 UPLOAD_SUBDIR 換成另一個資料夾，不和正式的圖片混在一起
+    UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", os.getenv("UPLOAD_SUBDIR", "uploads"))
     ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp"}
     MAX_IMAGES_PER_ITEM = 5
     MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 單張上限 5 MB

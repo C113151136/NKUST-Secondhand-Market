@@ -3,6 +3,7 @@
 全部用假的網頁內容與假的連線，不會真的連到書店（沒有網路也能跑）。
 真的連線的檢查另外手動執行： .venv\\Scripts\\python -m crawler.books 9789861371955
 """
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import sys
 from datetime import date

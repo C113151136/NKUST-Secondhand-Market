@@ -3,6 +3,7 @@
 其中「第一次查一本新書」會真的連到網路書店（爬蟲），需要網路；其他步驟用資料庫已有的書。
 用法：.venv\\Scripts\\python tests\\pw_book.py <專案根目錄>
 """
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import sys
 

@@ -1,3 +1,4 @@
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import re
 import sys
@@ -233,6 +234,8 @@ try:
 
     # ---------- 停權 ----------
     total0 = index_total()
+    # 這時候賣家 10 有幾件商品出現在首頁；停權後這幾件都要消失
+    s10_shown0 = one("SELECT COUNT(*) n FROM item WHERE seller_id=%s AND status='available'", (s10["user_id"],))["n"]
     oid2 = place(cb, s10_items[0])        # B 向賣家 10 下單
     oid3 = place(c10, it[2])              # 賣家 10 當買家向 A 下單
     check("準備：兩筆進行中訂單", None not in (oid2, oid3) and oid2 != oid3 and item_status(it[2]) == "reserved")
@@ -257,8 +260,9 @@ try:
     g10 = app.test_client(); g10.post("/auth/login", data={"email": S10, "password": "password123"})
     check("被停權者無法登入", "登出" not in text(g10.get("/")))
     s10_avail = one("SELECT COUNT(*) n FROM item WHERE seller_id=%s AND status='available'", (s10["user_id"],))["n"]
-    # 少掉：被檢舉下架的 1 件 + 停權者其餘可購買商品（A 被預約的商品已回到可購買，不影響）
-    check("首頁商品總數少了停權者的可購買商品", index_total() == total0 - 1 - s10_avail, f"{total0} → {index_total()}（停權者 {s10_avail} 件）")
+    # 少掉：停權者原本顯示在首頁的每一件（含之後被下架的那 1 件；A 被預約的商品已回到可購買，不影響）
+    check("首頁商品總數少了停權者的可購買商品", index_total() == total0 - s10_shown0,
+          f"{total0} → {index_total()}（停權者原本 {s10_shown0} 件，現在可購買 {s10_avail} 件但都不顯示）")
     check("搜尋結果不顯示停權者商品", found_before and f'href="/items/{s10_items[0]}"' not in text(app.test_client().get(
         "/search?q=" + quote(one("SELECT title FROM item WHERE item_id=%s", (s10_items[0],))["title"]))))
     check("停權者商品頁：會員 404、管理員看得到並有提示", cb.get(f"/items/{s10_items[0]}").status_code == 404
@@ -274,7 +278,12 @@ try:
     cad.post(f"/admin/users/{s10['user_id']}/unban", data={"next": "/admin/users?status=banned"})
     check("解除停權：status active", one("SELECT status FROM users WHERE user_id=%s", (s10["user_id"],))["status"] == "active")
     check("解除後收到通知", any("解除停權" in n for n in notis_for(s10["user_id"])))
-    check("解除後商品重新出現（只少了被下架的那 1 件）", index_total() == total0 - 1, f"{index_total()} / {total0}")
+    # 解除後，停權者目前可購買的商品全部回到首頁；被下架的那 1 件不會回來
+    s10_now = one("SELECT COUNT(*) n FROM item WHERE seller_id=%s AND status='available'", (s10["user_id"],))["n"]
+    check("解除後商品重新出現（被下架的那 1 件除外）",
+          index_total() == total0 - s10_shown0 + s10_now and s10_now >= s10_shown0 - 1
+          and item_status(s10_items[1]) == "removed",
+          f"{index_total()} / {total0}（停權者原本 {s10_shown0} 件，現在 {s10_now} 件）")
     g10 = app.test_client(); g10.post("/auth/login", data={"email": S10, "password": "password123"})
     check("解除後可以登入", "登出" in text(g10.get("/")))
     cad.post(f"/admin/users/{s10['user_id']}/unban")

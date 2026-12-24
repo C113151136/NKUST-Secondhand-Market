@@ -1,4 +1,5 @@
 """CSRF 專屬測試：用「不會自動帶 token」的普通客戶端模擬攻擊。"""
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import re
 import sys

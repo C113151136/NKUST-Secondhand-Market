@@ -1,4 +1,5 @@
 """Playwright 共用工具：開測試伺服器、登入、截圖、確認畫面沒有 JS 錯誤。"""
+import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import contextlib, os, socket, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 
