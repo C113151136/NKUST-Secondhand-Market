@@ -278,6 +278,18 @@ def resolve_book(data, errors, options):
     return book
 
 
+def move_new_cover_first(form, files, image_types):
+    """使用者選了「新上傳的某一張」當封面（表單的 cover_image 是 new0、new1…，數字是選檔的順序）
+    → 把那張移到最前面，回傳 True；沒選新圖、或數字超出範圍就不動，回傳 False。"""
+    match = re.fullmatch(r"new([0-9]{1,2})", form.get("cover_image", ""))
+    if match is None or int(match.group(1)) >= len(files):
+        return False
+    index = int(match.group(1))
+    files.insert(0, files.pop(index))
+    image_types.insert(0, image_types.pop(index))
+    return True
+
+
 @bp.route("/items/new", methods=["GET", "POST"])
 @login_required
 def create():
@@ -294,6 +306,7 @@ def create():
             errors["images"] = image_error
 
         if not errors:
+            move_new_cover_first(request.form, files, image_types)
             item_id = create_item_with_images(data, files, image_types)
             flash("商品已刊登！", "success")
             return redirect(url_for("items.detail", item_id=item_id))
@@ -317,7 +330,7 @@ def create_item_with_images(data, files, image_types):
                  data["description"], data["price"], data["item_condition"]),
             )
             item_id = cur.lastrowid
-            # 依使用者選檔的順序存 sort_order，第 0 張是封面
+            # 第 0 張是封面（使用者選的那張已經移到最前面），其餘照選檔的順序
             cur.executemany(
                 "INSERT INTO item_image (item_id, file_path, sort_order) VALUES (%s, %s, %s)",
                 [(item_id, path, order) for order, path in enumerate(paths)],
@@ -379,7 +392,8 @@ def edit(item_id):
         delete_ids = {int(x) for x in request.form.getlist("delete_images")
                       if x.isdigit() and int(x) in existing_ids}
         cover = request.form.get("cover_image", "")
-        cover_id = int(cover) if cover.isdigit() and int(cover) in existing_ids else None
+        if cover.isdigit() and int(cover) in existing_ids:
+            cover_id = int(cover)      # 否則維持原本的封面（選新上傳的圖時，見下面的 new_cover）
 
         files = uploads.selected_files(request.files)
         image_types, image_error = uploads.validate_images(files, required=False)
@@ -398,8 +412,9 @@ def edit(item_id):
             if cover_id not in kept:
                 cover_id = kept[0] if kept else None
             order = ([cover_id] if cover_id else []) + [i for i in kept if i != cover_id]
+            new_cover = move_new_cover_first(request.form, files, image_types)
             try:
-                update_item_with_images(item_id, data, order, delete_ids, files, image_types)
+                update_item_with_images(item_id, data, order, delete_ids, files, image_types, new_cover)
             except ItemNotEditable:
                 flash("商品狀態剛剛改變了（可能有人下單），這次的修改沒有儲存。", "warning")
                 return redirect(url_for("items.detail", item_id=item_id))
@@ -411,7 +426,7 @@ def edit(item_id):
                            cover_id=cover_id, **options)
 
 
-def update_item_with_images(item_id, data, kept_order, delete_ids, files, image_types):
+def update_item_with_images(item_id, data, kept_order, delete_ids, files, image_types, new_cover=False):
     """在同一個交易裡更新商品、刪除／新增圖片、重排封面順序。
 
     1. SELECT ... FOR UPDATE 鎖住商品列，重新確認仍是自己的、仍是 available
@@ -451,13 +466,15 @@ def update_item_with_images(item_id, data, kept_order, delete_ids, files, image_
                     (item_id, *delete_ids),
                 )
 
-            # 保留的圖依新順序排在前面（第 0 張是封面），新上傳的接在後面
-            for order, image_id in enumerate(kept_order):
+            # 保留的圖依新順序排在前面（第 0 張是封面），新上傳的接在後面；
+            # 封面選的是新圖（new_cover，已移到 files 第一張）時，它排第 0，保留的圖往後移一位
+            for order, image_id in enumerate(kept_order, start=1 if new_cover else 0):
                 cur.execute("UPDATE item_image SET sort_order = %s WHERE image_id = %s AND item_id = %s",
                             (order, image_id, item_id))
             cur.executemany(
                 "INSERT INTO item_image (item_id, file_path, sort_order) VALUES (%s, %s, %s)",
-                [(item_id, path, len(kept_order) + i) for i, path in enumerate(new_paths)],
+                [(item_id, path, 0 if new_cover and i == 0 else len(kept_order) + i)
+                 for i, path in enumerate(new_paths)],
             )
         conn.commit()
     except Exception:

@@ -113,6 +113,11 @@
                             {% endfor %}
                         </select>
                         {{ error('category_id') }}
+                        {# 有填 ISBN 時上面的選單會鎖住；鎖住的選單瀏覽器不會送出，改由這個隱藏欄位送出「書籍」 #}
+                        <input type="hidden" name="category_id" id="categoryLocked" disabled>
+                        <div class="form-text d-none" id="categoryLockHint">
+                            <i class="bi bi-lock"></i> 已填 ISBN，固定為書籍；清空 ISBN 才能改。
+                        </div>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label for="campus_id" class="form-label">面交校區</label>
@@ -142,9 +147,11 @@
                     <div class="form-label">目前的圖片</div>
                     <div class="d-flex flex-wrap gap-3">
                         {% for img in images %}
-                            <div class="border rounded p-2 text-center small existing-image">
-                                <img src="{{ url_for('static', filename=img.file_path) }}" alt="第 {{ loop.index }} 張"
-                                     class="rounded upload-thumb d-block mb-2">
+                            <div class="border rounded p-2 text-center small cover-option">
+                                <label for="cover{{ img.image_id }}" class="d-block mb-2">
+                                    <img src="{{ url_for('static', filename=img.file_path) }}" alt="第 {{ loop.index }} 張"
+                                         class="rounded upload-thumb d-block">
+                                </label>
                                 <div class="form-check text-start">
                                     <input class="form-check-input" type="radio" name="cover_image"
                                            id="cover{{ img.image_id }}" value="{{ img.image_id }}"
@@ -170,13 +177,13 @@
                     {{ error('images') }}
                     <div class="form-text">
                         {% if is_edit %}
-                            保留＋新增合計 1–5 張，每張最多 5 MB。新圖片會排在保留的圖片後面。
+                            保留＋新增合計 1–5 張，每張最多 5 MB。新圖片會排在保留的圖片後面，也可以點選當封面。
                         {% else %}
-                            1–5 張，每張最多 5 MB，支援 jpg、png、gif、webp。<strong>第 1 張是封面</strong>。
+                            1–5 張，每張最多 5 MB，支援 jpg、png、gif、webp。<strong>第 1 張是封面，選好後可以點其他張來換</strong>。
                         {% endif %}
                         {% if errors %}<span class="text-danger">表單有錯誤時，瀏覽器會清空已選的圖片，請重新選擇。</span>{% endif %}
                     </div>
-                    <div id="imagePreview" class="d-flex flex-wrap gap-2 mt-2"></div>
+                    <div id="imagePreview" class="d-flex flex-wrap gap-3 mt-2"></div>
                 </div>
 
                 <div class="d-flex gap-2 justify-content-end">
@@ -218,22 +225,27 @@
             preview.append(msg);
             return;
         }
+        // 每張圖一個「封面」選項，點圖片也可以選；值是 new0、new1…（第幾張新圖），
+        // 和編輯頁「目前的圖片」是同一組選項，所以新圖、舊圖只會有一張是封面
         files.forEach((file, i) => {
-            const box = document.createElement("div");
-            box.className = "position-relative";
+            const box = document.createElement("label");
+            box.className = "border rounded p-2 small cover-option";
             const img = document.createElement("img");
             img.src = URL.createObjectURL(file);
-            img.className = "border rounded upload-thumb";
+            img.className = "rounded upload-thumb d-block mb-2";
             img.alt = file.name;
-            box.append(img);
-            if (i === 0) {
-                const badge = document.createElement("span");
-                badge.className = "badge text-bg-primary position-absolute top-0 start-0 m-1";
-                badge.textContent = "封面";
-                box.append(badge);
-            }
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "cover_image";
+            radio.value = "new" + i;
+            radio.className = "form-check-input me-1";
+            box.append(img, radio, "封面");
             preview.append(box);
         });
+        // 還沒有選封面（剛選完圖，或原本選的新圖被換掉了）→ 選第一張
+        if (!input.form.querySelector("input[name=cover_image]:checked")) {
+            input.form.querySelector("input[name=cover_image]").checked = true;
+        }
     });
 
     // 有問題時擋住送出（novalidate 讓瀏覽器不會自己擋，所以手動檢查）
@@ -257,11 +269,34 @@
     const price = document.getElementById("price");
     const description = document.getElementById("description");
     const category = document.getElementById("category_id");
+    const bookOption = category.querySelector("option[data-book]");
+    const categoryLocked = document.getElementById("categoryLocked");
+    const categoryLockHint = document.getElementById("categoryLockHint");
     const money = n => "$" + Number(n).toLocaleString("en-US");
 
     function say(text, kind) {
         message.textContent = text;
         message.className = "form-text" + (kind ? " text-" + kind : "");
+    }
+
+    // 有填 ISBN 就一定是書：分類鎖定為「書籍」；清空 ISBN 就解除，並回到鎖定前選的分類。
+    // （伺服器的 resolve_book 也會檢查，這裡是讓使用者不會選錯）
+    let locked = false, chosenCategory = "";
+    function syncCategory() {
+        if (!bookOption) return;
+        const lock = isbn.value.trim() !== "";
+        if (lock && !locked) chosenCategory = category.value;
+        if (lock) {
+            category.value = bookOption.value;
+            category.classList.remove("is-invalid");
+        } else if (locked) {
+            category.value = chosenCategory;
+        }
+        locked = lock;
+        category.disabled = lock;
+        categoryLocked.value = bookOption.value;
+        categoryLocked.disabled = !lock;
+        categoryLockHint.classList.toggle("d-none", !lock);
     }
 
     // 輸入售價時，提示這個價格相當於定價的幾折（只有台灣出版、有定價的書才算，規則同伺服器的 books.discount）
@@ -281,6 +316,35 @@
                     : percent % 10 === 0 ? String(percent / 10) : String(percent);
         hint.textContent = `你的售價是定價的 ${label} 折，買家可以省 ${money(listPrice - mine)}。`;
         hint.className = "small fw-bold text-success";
+    }
+
+    // 帶入的內容：商品名稱＝書名；商品說明開頭的「作者、出版社、ISBN」這幾行。
+    // 換另一本書時只換掉這些，使用者自己打的字（書況、價格、改過的名稱）保留。
+    const BOOK_LINES = /^(?:作者：.*\n)?(?:出版社：.*\n)?ISBN：\d{13}$/m;
+    const asTitle = text => text.slice(0, title.maxLength).trim();
+    // 目前的商品名稱是從哪個書名帶入的；表單有錯重新顯示、或編輯商品時，伺服器已經把那本書放在預覽裡
+    let filledTitle = preview.classList.contains("d-none")
+        ? "" : asTitle(document.getElementById("isbnTitle").textContent);
+    let filledIsbn = preview.classList.contains("d-none") ? "" : isbn.value;    // 目前帶入的是哪個 ISBN
+
+    function fillForm(book) {
+        const newTitle = asTitle(book.title);
+        const current = title.value.trim();
+        if (!current) {
+            title.value = newTitle;
+        } else if (filledTitle && current.includes(filledTitle)) {
+            title.value = asTitle(current.replace(filledTitle, () => newTitle));
+        }
+        filledTitle = newTitle;
+
+        const lines = [];
+        if (book.author) lines.push(`作者：${book.author}`);
+        if (book.publisher) lines.push(`出版社：${book.publisher}` + (book.publish_date ? `（${book.publish_date} 出版）` : ""));
+        lines.push(`ISBN：${book.isbn}`);
+        const info = lines.join("\n");
+        description.value = description.value.trim()
+            ? description.value.replace(BOOK_LINES, () => info)
+            : info + "\n\n書況：";
     }
 
     function show(data) {
@@ -310,22 +374,14 @@
         preview.dataset.local = book.is_local ? "1" : "0";
         preview.classList.remove("d-none");
 
-        // 幫忙填表單：只填「還是空的」欄位，不蓋掉使用者已經打的內容
-        isbn.value = book.isbn;
-        if (!title.value.trim()) title.value = book.title.slice(0, title.maxLength);
-        const bookOption = category.querySelector("option[data-book]");
-        if (bookOption) category.value = bookOption.value;
-        if (!description.value.trim()) {
-            const lines = [];
-            if (book.author) lines.push(`作者：${book.author}`);
-            if (book.publisher) lines.push(`出版社：${book.publisher}` + (book.publish_date ? `（${book.publish_date} 出版）` : ""));
-            lines.push(`ISBN：${book.isbn}`, "", "書況：");
-            description.value = lines.join("\n");
-        }
+        isbn.value = filledIsbn = book.isbn;
+        syncCategory();
+        fillForm(book);
         updateHint();
     }
 
-    async function lookup() {
+    // beforeSubmit：是不是按下「刊登／儲存」時自動帶入的（見下面的 submit）
+    async function lookup(beforeSubmit = false) {
         const value = isbn.value.trim();
         if (!value) { say("請先輸入 ISBN。", "danger"); isbn.focus(); return; }
         isbn.classList.remove("is-invalid");
@@ -348,17 +404,31 @@
                 return;
             }
             show(data);
-            say(data.status === "fetched" ? "已從網路書店查到這本書，並存進資料庫。"
-                                          : "資料庫已經有這本書，直接帶入。", "success");
+            const done = beforeSubmit ? "已帶入這個 ISBN 的書籍資料，請確認下面的內容後再送出一次。"
+                       : data.status === "fetched" ? "已從網路書店查到這本書，並存進資料庫。"
+                       : "資料庫已經有這本書，直接帶入。";
+            // 名稱是使用者自己取的就不動它，但提醒一下，免得名稱還是另一本書
+            const ownTitle = !title.value.includes(filledTitle);
+            say(done + (ownTitle ? "商品名稱保留你自己填的，請確認是不是這本書。" : ""), beforeSubmit ? "primary fw-bold" : "success");
         } catch (err) {
-            say("查詢失敗，請確認網路連線後再試；也可以自己填寫書名刊登。", "danger");
+            say("查詢失敗，請確認網路連線後再試；也可以清空 ISBN，自己填書名刊登。", "danger");
         } finally {
             button.disabled = false;
             button.innerHTML = original;
         }
     }
 
-    button.addEventListener("click", lookup);
+    button.addEventListener("click", () => lookup());
+    // 填了 ISBN 卻沒按「帶入」就送出：先不送出，幫忙帶入並請使用者確認，
+    // 免得商品連到新的書，名稱和說明卻還是另一本。留在同一頁，選好的圖片也不會不見。
+    isbn.form.addEventListener("submit", async function (e) {
+        const value = isbn.value.replace(/[\s-]/g, "");
+        if (e.defaultPrevented || !value || value === filledIsbn) return;
+        e.preventDefault();
+        if (button.disabled) return;      // 正在查詢中
+        await lookup(true);
+        box.scrollIntoView({ block: "start" });
+    });
     // 在 ISBN 欄按 Enter 是查書，不是送出整張表單
     isbn.addEventListener("keydown", function (e) {
         if (e.key === "Enter") { e.preventDefault(); lookup(); }
@@ -368,10 +438,13 @@
         preview.classList.add("d-none");
         say("");
         updateHint();
+        syncCategory();
     });
     price.addEventListener("input", updateHint);
 
     updateHint();
+    syncCategory();
+    window.addEventListener("pageshow", syncCategory);   // 按「上一頁」回來時，瀏覽器會把填過的內容放回來
     if (box.dataset.autofill === "1") lookup();   // 從教科書專區按「我也有這本要賣」過來
 })();
 </script>

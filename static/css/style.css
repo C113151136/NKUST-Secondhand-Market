@@ -103,6 +103,21 @@
     font-size: 1.5rem;
 }
 
+#isbnBox {
+    scroll-margin-top: 5rem; /* 捲到這裡時，不要被固定在上面的導覽列蓋住 */
+}
+
+/* 刊登表單：點選哪張圖當封面，選中的加上外框 */
+.cover-option label,
+label.cover-option {
+    cursor: pointer;
+}
+
+.cover-option:has(input[name="cover_image"]:checked) {
+    border-color: var(--bs-primary) !important;
+    box-shadow: 0 0 0 1px var(--bs-primary);
+}
+
 /* 刊登表單的圖片預覽 */
 .upload-thumb {
     width: 96px;

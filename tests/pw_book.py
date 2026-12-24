@@ -5,6 +5,7 @@
 """
 import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
+import re
 import sys
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ from db import execute, query
 from testlib import uploads_cleanup, uploads_snapshot
 
 MEMBER = "c113151001@nkust.edu.tw"
+ITEM_PAGE = re.compile(r"/items/\d+$")      # 商品頁的網址（送出成功後會到這裡）
 LIVE_ISBN = "9789861371955"     # 《被討厭的勇氣》：測試前後都會從 book 表刪掉，確保每次都是「第一次查」
 PHOTO = os.path.join(sys.argv[1], "sql", "seed_images", "book-stack.jpg")
 
@@ -134,6 +136,73 @@ try:
         pg.fill("#isbn", book["isbn"][:-1])
         check("改了 ISBN，舊的預覽會收起來", not pg.locator("#isbnPreview").is_visible())
 
+        # 帶入一本之後換另一本：系統帶入的內容要跟著換，自己打的字保留
+        second = one("SELECT isbn, title, author FROM book WHERE book_id <> %s AND author IS NOT NULL ORDER BY book_id LIMIT 1",
+                     (book["book_id"],))
+
+        def look_up(value):
+            pg.fill("#isbn", value); pg.click("#isbnLookup"); pg.wait_for_selector("#isbnPreview:not(.d-none)")
+
+        def filled_with(b, other):
+            text = pg.input_value("#description")
+            return (pg.input_value("#title") == b["title"] and f"ISBN：{b['isbn']}" in text and other["isbn"] not in text
+                    and text.count("作者：") == 1 and text.endswith("書況：九成新"))
+
+        pg.goto(BASE + "/items/new")
+        look_up(book["isbn"])
+        pg.fill("#description", pg.input_value("#description") + "九成新"); pg.fill("#price", "180")
+        look_up(second["isbn"])
+        check("換另一本書：名稱與說明換成新的書，自己打的書況與價格保留",
+              filled_with(second, book) and pg.input_value("#price") == "180", repr(pg.input_value("#description")))
+        pg.click("form[enctype] button[type=submit]"); pg.wait_for_load_state("networkidle")      # 沒選圖片 → 表單重新顯示
+        check("缺圖片送出 → 表單重新顯示，內容還在", filled_with(second, book) and pg.locator("#images.is-invalid").count() == 1)
+        look_up(book["isbn"])
+        check("表單重新顯示之後再換另一本書，也會更新", filled_with(book, second), repr(pg.input_value("#description")))
+        pg.fill("#title", book["title"] + " 附筆記"); look_up(second["isbn"])
+        check("名稱後面自己加的字保留，書名換新", pg.input_value("#title") == second["title"] + " 附筆記", pg.input_value("#title"))
+        pg.fill("#title", "學長的課本"); look_up(book["isbn"])
+        check("名稱整個是自己取的就不動，並提醒確認",
+              pg.input_value("#title") == "學長的課本" and "保留你自己填的" in pg.inner_text("#isbnMessage"), pg.inner_text("#isbnMessage"))
+
+        # 改了 ISBN 沒按「帶入」就送出 → 先不送出，自動帶入並請使用者確認；選好的圖片還在
+        pg.goto(BASE + "/items/new")
+        look_up(book["isbn"])
+        pg.fill("#price", "180"); pg.select_option("#item_condition", "good"); pg.select_option("#campus_id", index=1)
+        pg.set_input_files("#images", PHOTO)
+        pg.fill("#isbn", second["isbn"]); pg.click("form[enctype] button[type=submit]")
+        pg.wait_for_selector("#isbnPreview:not(.d-none)"); pg.wait_for_timeout(300)
+        check("沒按帶入就送出：沒有刊登，名稱換成新的書並請使用者確認",
+              one("SELECT MAX(item_id) m FROM item")["m"] == max_item and pg.input_value("#title") == second["title"]
+              and "確認下面的內容後再送出" in pg.inner_text("#isbnMessage"), pg.inner_text("#isbnMessage"))
+        check("訊息在畫面上看得到，選好的圖片還在",
+              pg.evaluate("document.querySelector('#isbn').getBoundingClientRect().top > document.querySelector('nav').getBoundingClientRect().bottom")
+              and pg.evaluate("document.querySelector('#images').files.length") == 1)
+        print(shot(pg, "book_form_confirm", full=False))
+        pg.fill("#isbn", "9786264018900"); pg.click("form[enctype] button[type=submit]")
+        pg.wait_for_function("document.querySelector('#isbnMessage').classList.contains('text-danger')")
+        check("ISBN 打錯就送出：當場提示，不刊登", "ISBN 格式不對" in pg.inner_text("#isbnMessage")
+              and one("SELECT MAX(item_id) m FROM item")["m"] == max_item)
+        pg.fill("#isbn", second["isbn"][:3] + "-" + second["isbn"][3:]); pg.click("form[enctype] button[type=submit]")
+        pg.wait_for_url(ITEM_PAGE, timeout=10000)
+        added = one("SELECT i.item_id, i.title, b.isbn FROM item i JOIN book b USING (book_id) ORDER BY i.item_id DESC LIMIT 1")
+        check("ISBN 改回帶入過的那本（有沒有連字號都可以）→ 直接刊登，名稱與書一致",
+              added["item_id"] > max_item and added["isbn"] == second["isbn"] and added["title"] == second["title"], added)
+        run("DELETE FROM item WHERE item_id = %s", (added["item_id"],))
+
+        # 有填 ISBN → 分類鎖定為書籍；清空 → 回到原本選的分類
+        def category_state():
+            return (pg.locator("#category_id option:checked").inner_text(), pg.locator("#category_id").is_disabled(),
+                    pg.locator("#categoryLockHint").is_visible(),
+                    pg.evaluate("new FormData(document.querySelector('form[enctype]')).getAll('category_id').length"))
+
+        pg.goto(BASE + "/items/new")
+        pg.select_option("#category_id", label="3C 電子")
+        check("沒填 ISBN：分類可以自由選", category_state() == ("3C 電子", False, False, 1), category_state())
+        pg.fill("#isbn", "978")
+        check("填了 ISBN：分類鎖定為書籍並顯示說明，仍會送出分類", category_state() == ("書籍", True, True, 1), category_state())
+        pg.fill("#isbn", "")
+        check("清空 ISBN：解除鎖定，回到原本選的分類", category_state() == ("3C 電子", False, False, 1), category_state())
+
         # 第一次查一本新書：真的連到網路書店
         pg.goto(BASE + "/items/new")
         pg.fill("#isbn", "978-986-137-195-5"); pg.click("#isbnLookup")
@@ -159,6 +228,8 @@ try:
             check("送出後刊登成功，商品連到這本書", new and new["book_id"] and f"/items/{new['item_id']}" in pg.url, pg.url)
             check("新商品頁顯示 4 折與書籍資料", "4 折" in pg.inner_text("#bookDiscount") and LIVE_ISBN in pg.inner_text("#bookInfo"),
                   pg.locator("#bookDiscount").inner_text() if pg.locator("#bookDiscount").count() else "沒有折數")
+            check("鎖定的分類有正確存成「書籍」",
+                  one("SELECT c.name FROM item i JOIN category c USING (category_id) WHERE i.item_id = %s", (new["item_id"],))["name"] == "書籍")
             print(shot(pg, "book_item_new"))
 
             # 從比價頁按「我也有這本要賣」
@@ -173,6 +244,12 @@ try:
             pg.goto(BASE + f"/items/{new['item_id']}/edit")
             check("編輯頁帶出原本的 ISBN 與書籍預覽",
                   pg.input_value("#isbn") == LIVE_ISBN and pg.locator("#isbnPreview").is_visible())
+            check("編輯頁：有 ISBN 的商品一打開就鎖定分類", category_state() == ("書籍", True, True, 1), category_state())
+            pg.fill("#isbn", ""); pg.select_option("#category_id", label="其他")
+            pg.click("form[enctype] button[type=submit]"); pg.wait_for_load_state("networkidle")
+            check("編輯頁：清空 ISBN 後可以改成別的分類並儲存",
+                  one("SELECT c.name, i.book_id FROM item i JOIN category c USING (category_id) WHERE i.item_id = %s",
+                      (new["item_id"],)) == {"name": "其他", "book_id": None}, pg.url)
 
         # ---------- 手機版 ----------
         m = new_page(b, errors, 390, 844)

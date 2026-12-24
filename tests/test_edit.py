@@ -164,6 +164,19 @@ try:
     check("全部刪除＋新增 1 張 → 新圖成為唯一封面", len(imgs) == 1 and imgs[0]["sort_order"] == 0
           and imgs[0]["file_path"].endswith(".jpg") and not any(on_disk(p) for p in old_paths))
 
+    # ---------- 新上傳的圖當封面 ----------
+    kept = images_of(iid)[0]
+    edit(ca, iid, cover_image="new1", images=[upload(PNG, "n1.png"), upload(GIF, "n2.gif")])
+    imgs = images_of(iid)
+    check("編輯時選新上傳的第 2 張當封面 → 新封面、保留的圖、其他新圖",
+          [i["sort_order"] for i in imgs] == [0, 1, 2] and imgs[0]["file_path"].endswith(".gif")
+          and imgs[1]["image_id"] == kept["image_id"] and imgs[2]["file_path"].endswith(".png"))
+    h = text(edit(ca, iid, cover_image="new0", price="abc", images=[upload(PNG, "n3.png")]))
+    check("選了新圖當封面但表單有錯 → 重新顯示時仍選著原本的封面",
+          re.search(rf'value="{imgs[0]["image_id"]}"\s*checked', h) is not None and len(images_of(iid)) == 3)
+    edit(ca, iid, cover_image=str(kept["image_id"]), delete_images=[str(imgs[0]["image_id"]), str(imgs[2]["image_id"])])
+    check("換回原本的圖當封面", [i["image_id"] for i in images_of(iid)] == [kept["image_id"]])
+
     # ---------- 偽造別人的圖片編號 ----------
     edit(ca, iid, delete_images=str(other_img["image_id"]), cover_image=str(other_img["image_id"]),
          images=[upload(PNG, "y.png")])

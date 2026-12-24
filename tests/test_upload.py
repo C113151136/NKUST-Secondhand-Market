@@ -109,6 +109,16 @@ try:
     first_cover = re.search(r'<img src="(/static/' + re.escape(SUBDIR) + r'/[^"]+)" class="card-img-top', text(c.get("/")))
     check("首頁第一張卡片顯示封面（第 1 張圖）", first_cover is not None and first_cover.group(1) == "/static/" + names[0])
 
+    # ---------- 自己選封面 ----------
+    def saved_types(cover):
+        post(c, [upload(JPG, "a.jpg"), upload(PNG, "b.png"), upload(GIF, "c.gif")], cover_image=cover)
+        with app.app_context():
+            return [r_["file_path"].rsplit(".", 1)[1] for r_ in query(
+                "SELECT file_path FROM item_image WHERE item_id = (SELECT MAX(item_id) FROM item) ORDER BY sort_order")]
+    check("選第 3 張當封面 → 排第一，其餘順序不變", saved_types("new2") == ["gif", "jpg", "png"])
+    check("封面的值亂填 → 第 1 張當封面",
+          all(saved_types(v) == ["jpg", "png", "gif"] for v in ("new0", "new3", "new99", "new-1", "5", "x", "")))
+
     # ---------- 模擬資料庫寫入失敗：交易要整個 ROLLBACK、圖檔要刪掉 ----------
     # 約束「item_id 不能超過目前最大值」：既有資料都符合，只有新商品的圖片紀錄會違反
     current_max = one("SELECT MAX(item_id) m FROM item")["m"]

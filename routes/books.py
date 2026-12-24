@@ -24,8 +24,8 @@ SORTS = {
 # ISBN 查詢的回覆訊息（顯示在刊登表單上）
 LOOKUP_MESSAGES = {
     book_store.INVALID: "ISBN 格式不對：要 10 或 13 碼數字，請對照書背的條碼。",
-    book_store.NOT_FOUND: "書店查不到這個 ISBN，請確認號碼；查不到也可以自己填寫書名刊登。",
-    book_store.ERROR: "目前連不上書店網站，請稍後再試；也可以先自己填寫書名刊登。",
+    book_store.NOT_FOUND: "書店查不到這個 ISBN，請確認號碼；查不到的話，可以清空 ISBN，自己填書名刊登。",
+    book_store.ERROR: "目前連不上書店網站，請稍後再試；也可以清空 ISBN，自己填書名刊登。",
 }
 
 # 每位使用者一分鐘內最多觸發幾次「真的連到書店」的查詢（資料庫已有的書不算）。
