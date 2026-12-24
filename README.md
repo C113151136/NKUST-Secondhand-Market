@@ -3,7 +3,7 @@
 國立高雄科技大學「網路資料庫程式設計」期末專題：只限本校學生使用的校園二手交易網站。
 
 - 技術：Python 3 + Flask（Blueprint）、Jinja2 + Bootstrap 5、MySQL 8（PyMySQL，SQL 全部手寫，不用 ORM）
-- 爬蟲：`requests` + `BeautifulSoup`，用 ISBN 到網路書店抓書籍資料（見下方「特色：教科書專區」）
+- 爬蟲：`requests` + `BeautifulSoup`，用 ISBN 到網路書店抓書籍資料（見下方「爬蟲」）
 - Bootstrap 5.3.3 與 Bootstrap Icons 1.11.3 放在 `static/vendor/`（MIT 授權，附 LICENSE），不連外部 CDN，沒有網路也能使用
   （只有教科書專區的書籍封面是書店的圖片，沒有網路時改顯示圖示）
 - 組員：陳瀅屹（組長）、林奕丞、顏良哲
@@ -66,20 +66,12 @@
 | 分級 | 功能 |
 |---|---|
 | 基本 | 註冊（限 @nkust.edu.tw）、登入、登出；刊登／編輯／下架商品（1–5 張圖）；首頁；關鍵字搜尋（全文檢索）與分類、校區、狀況、價格篩選及排序；商品詳細頁；我的商品；下單（防止重複售出）→ 賣家接受／拒絕 → 取消 → 雙方確認面交完成；我的訂單；交易後互評與信用分數；個人頁、帳號設定（改暱稱、改密碼） |
-| 進階 | 收藏與收藏清單；站內訊息（即時收發、記錄面交約定）；通知（導覽列未讀數）；檢舉；管理後台（處理檢舉、下架商品、停權／解除停權） |
+| 進階 | 收藏與收藏清單；站內訊息（即時收發、記錄面交約定）；通知（導覽列未讀數）；檢舉；管理後台（處理檢舉、下架商品、停權／解除停權）；教科書專區（刊登時輸入 ISBN 自動帶入書名、作者、定價；商品卡與商品頁顯示二手價是定價的幾折；同一本書的比價頁 `/books/編號` 列出所有在賣的商品與過去成交價；`/books/` 依書瀏覽，可依最多人在賣、最新、最低價、折扣最多排序） |
 | 加分 | 收藏商品降價通知；統計儀表板 |
-| 特色 | 教科書專區：刊登時輸入 ISBN 自動帶入書籍資料（爬蟲）；二手價是定價的幾折；同一本書的比價頁與成交行情 |
 
-## 特色：教科書專區
+## 爬蟲
 
-一般的二手平台只有賣家自己打的標題，同一本課本每個人寫法不同，買家很難比價。這裡把「書」獨立成一筆資料：
-
-1. **刊登時輸入 ISBN**（書背條碼的 13 碼），按「帶入書籍資料」，系統到網路書店查出書名、作者、出版社、出版日、定價、封面，自動填進表單。
-2. **商品卡與商品頁**顯示「定價 $700 → 二手 $430（61 折）」，一眼看出划不划算。
-3. **比價頁**（`/books/編號`）列出同一本書所有在賣的商品，由便宜到貴，標出最低價，並統計過去的成交價。
-4. **教科書專區**（`/books/`）列出現在有人在賣的書，可依最多人在賣、最新、最低價、折扣最多排序；搜尋框輸入 ISBN 會直接到比價頁。
-
-爬蟲的做法（`crawler/books.py`）：
+刊登書籍時輸入 ISBN（書背條碼的 13 碼），按「帶入書籍資料」，系統會到網路書店查出書名、作者、出版社、出版日、定價、封面，自動填進表單。程式在 `crawler/books.py`。
 
 - 資料來源是三民網路書店：先抓 ISBN 搜尋結果頁，用 BeautifulSoup 找出商品編號，再抓商品頁，讀頁面內嵌的書籍資料與定價文字。
 - 抓過的書存在資料庫的 `book` 表，同一本書只會連出去一次；之後書店網站連不上也不影響已經抓過的書。
@@ -101,30 +93,46 @@
 | GROUP BY 與視窗函數 | 分類成交量、每月成交累計 `SUM() OVER`、各分類熱門商品 `ROW_NUMBER() OVER (PARTITION BY …)`、賣家排行 `RANK()`、同商品被檢舉次數 `COUNT() OVER` | `routes/admin.py` |
 | GROUP BY 與視窗函數（教科書專區） | 每本書有幾人在賣、最低價、最近上架（`COUNT`、`MIN`、`MAX`）；比價頁用 `RANK() OVER (ORDER BY price)` 標出最低價；成交價的平均、最低、最高 | `routes/books.py` |
 
-## Demo 小技巧：兩個瀏覽器同時下單
-
-把 `.env` 的 `ORDER_LOCK_DEMO_SECONDS` 改成 `5` 後重開網站，用兩個瀏覽器（或一般視窗＋無痕視窗）登入不同帳號，
-對同一件商品同時按「我要買」：先按的人等約 5 秒後成功，後按的人會排隊等待，接著看到「手慢了！這件商品剛剛已被其他人預約」。
-Demo 結束後記得改回 `0`。
-
 ## 專案結構
 
 ```
-app.py              程式進入點
-config.py           設定（讀取 .env）
-db.py               資料庫連線與查詢輔助函式
-csrf.py             CSRF 防護
-uploads.py          圖片上傳檢查與存檔
-books.py            書籍資料：先查資料庫，沒有才呼叫爬蟲；折數的計算規則
-crawler/            爬蟲：books.py 用 ISBN 到網路書店抓書籍資料
-routes/             auth、items、orders、users、messages、admin、books（教科書專區）
-templates/          Jinja2 模板
-static/             CSS、上傳的圖片（uploads/）、Bootstrap 檔案（vendor/）
-sql/                schema、procedures、triggers、views、init_db.py、seed.py（示範資料）、upgrade.py（不清資料的升級）
-sql/demo_accounts.example.json  示範帳號的範本
-sql/seed_books.json 範例書籍的資料（由 fetch_seed_books.py 用爬蟲產生）
-sql/seed_images/    範例商品的封面照片（38 張）與 CREDITS.md
-tests/              自動測試與瀏覽器實測（使用獨立的測試資料庫）
-run.bat             一鍵啟動（呼叫 setup_and_run.py）
-setup_and_run.py    檢查環境、安裝缺少的套件、建立設定檔與資料庫，然後啟動網站
+NKUST-Secondhand-Market/
+├── app.py                  程式進入點
+├── config.py               設定（讀取 .env）
+├── db.py                   資料庫連線與查詢輔助函式
+├── csrf.py                 CSRF 防護
+├── uploads.py              圖片上傳檢查與存檔
+├── books.py                書籍資料：先查資料庫，沒有才呼叫爬蟲；折數的計算規則
+├── crawler/
+│   └── books.py            爬蟲：用 ISBN 到網路書店抓書籍資料
+├── routes/                 各功能模組（Blueprint）
+│   ├── auth.py             註冊、登入、登出
+│   ├── items.py            商品、搜尋、收藏、檢舉
+│   ├── orders.py           下單、訂單、面交完成、評價
+│   ├── users.py            個人頁、帳號設定
+│   ├── messages.py         站內訊息、通知
+│   ├── admin.py            管理後台、統計儀表板
+│   └── books.py            教科書專區、比價頁
+├── templates/              Jinja2 模板
+├── static/
+│   ├── css/                樣式
+│   ├── vendor/             Bootstrap 與圖示字型
+│   └── uploads/            使用者上傳的商品照片
+├── sql/
+│   ├── schema.sql          資料表
+│   ├── procedures.sql      預存程序
+│   ├── triggers.sql        觸發程序
+│   ├── views.sql           檢視表
+│   ├── init_db.py          建立資料庫
+│   ├── seed.py             產生示範資料
+│   ├── upgrade.py          不清資料，替舊資料庫補上新的表與欄位
+│   ├── fetch_seed_books.py 用爬蟲產生 seed_books.json
+│   ├── seed_books.json     範例書籍的資料
+│   ├── demo_accounts.example.json   示範帳號的範本
+│   └── seed_images/        範例商品的封面照片與 CREDITS.md
+├── tests/                  自動測試與瀏覽器實測（使用獨立的測試資料庫）
+├── docs/                   系統架構說明
+├── requirements.txt        需要的套件
+├── run.bat                 一鍵啟動（呼叫 setup_and_run.py）
+└── setup_and_run.py        檢查環境、安裝套件、建立設定檔與資料庫，然後啟動網站
 ```
