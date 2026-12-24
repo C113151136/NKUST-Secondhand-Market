@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}訊息 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-3">訊息</h1>
+
+{% if convs %}
+    <div class="list-group">
+        {% for c in convs %}
+            <a href="{{ url_for('messages.thread', conv_id=c.conv_id) }}"
+               class="list-group-item list-group-item-action d-flex gap-3 align-items-center py-3">
+                {% if c.cover_path %}
+                    <img src="{{ url_for('static', filename=c.cover_path) }}" alt="" class="rounded my-item-thumb">
+                {% else %}
+                    <div class="rounded my-item-thumb item-cover-empty fs-4"><i class="bi bi-image"></i></div>
+                {% endif %}
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex justify-content-between">
+                        <span class="fw-bold text-truncate">
+                            {{ c.other_nickname }}
+                            <span class="badge text-bg-light border fw-normal">{{ '賣家' if c.i_am_buyer else '買家' }}</span>
+                        </span>
+                        <span class="small text-muted text-nowrap ms-2">{{ c.last_at.strftime('%m/%d %H:%M') if c.last_at }}</span>
+                    </div>
+                    <div class="small text-muted text-truncate">{{ c.title }}</div>
+                    <div class="small text-truncate {{ 'fw-bold' if c.unread }}">
+                        {% if c.last_content %}
+                            {{ '你：' if c.last_sender == g.user.user_id }}{{ c.last_content }}
+                        {% else %}
+                            <span class="text-muted">（還沒有訊息）</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% if c.unread %}<span class="badge rounded-pill text-bg-danger">{{ c.unread }}</span>{% endif %}
+            </a>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-chat-dots fs-1"></i>
+        <p class="mt-2">還沒有任何對話。在商品頁按「私訊賣家」就可以開始聊。</p>
+    </div>
+{% endif %}
+{% endblock %}

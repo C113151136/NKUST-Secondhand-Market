@@ -1,0 +1,10 @@
+{# 對話泡泡；msgs = message 列，conv = load_conversation() #}
+{% for m in msgs %}
+    {% set mine = m.sender_id == g.user.user_id %}
+    <div class="d-flex {{ 'justify-content-end' if mine else 'justify-content-start' }} mb-2" data-msg-id="{{ m.msg_id }}">
+        <div class="msg-bubble {{ 'msg-mine' if mine else 'msg-theirs' }}">
+            <div class="msg-content">{{ m.content }}</div>
+            <div class="msg-time">{{ m.sent_at.strftime('%m/%d %H:%M') }}</div>
+        </div>
+    </div>
+{% endfor %}

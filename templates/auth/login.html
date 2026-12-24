@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}登入 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-4 text-center">登入</h1>
+
+                {% if error %}
+                    <div class="alert alert-danger py-2">{{ error }}</div>
+                {% endif %}
+
+                <form method="post" action="{{ url_for('auth.login') }}" novalidate>
+                    {{ csrf_field() }}
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                    <div class="mb-3">
+                        <label for="email" class="form-label">學校信箱</label>
+                        <input type="email" class="form-control" id="email" name="email" value="{{ email }}"
+                               required maxlength="100" autocomplete="email" {{ 'autofocus' if not email }}>
+                    </div>
+                    <div class="mb-4">
+                        <label for="password" class="form-label">密碼</label>
+                        <input type="password" class="form-control" id="password" name="password"
+                               required maxlength="128" autocomplete="current-password" {{ 'autofocus' if email }}>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">登入</button>
+                </form>
+
+                <p class="text-center mt-3 mb-0 small">
+                    還沒有帳號？<a href="{{ url_for('auth.register') }}">註冊會員</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{# 商品卡片（首頁、搜尋結果、收藏清單共用）；傳入 item = v_item_card 的一列 #}
+<div class="card h-100 item-card shadow-sm">
+    {% if item.cover_path %}
+        <img src="{{ url_for('static', filename=item.cover_path) }}" class="card-img-top item-cover"
+             alt="{{ item.title }}" loading="lazy">
+    {% else %}
+        <div class="card-img-top item-cover item-cover-empty" aria-label="沒有圖片">
+            <i class="bi bi-image"></i>
+        </div>
+    {% endif %}
+    <div class="card-body p-2 p-md-3 d-flex flex-column">
+        <h2 class="h6 card-title item-title mb-1">
+            {#- stretched-link：整張卡片都可以點 -#}
+            <a href="{{ url_for('items.detail', item_id=item.item_id) }}"
+               class="stretched-link text-reset text-decoration-none">{{ item.title }}</a>
+        </h2>
+        <div class="fs-5 fw-bold text-danger mb-1">{{ item.price|price }}</div>
+        <div class="small mb-2">
+            <span class="badge text-bg-light border"><i class="bi bi-geo-alt"></i> {{ item.campus_name }}</span>
+            <span class="badge text-bg-light border">{{ item.item_condition|condition_label }}</span>
+        </div>
+        <div class="small text-muted mt-auto d-flex justify-content-between">
+            <span class="text-truncate me-2">
+                {{ item.seller_nickname }}
+                {% if item.seller_rating_count %}
+                    <i class="bi bi-star-fill text-warning"></i>{{ '%.1f'|format(item.seller_rating) }}
+                {% else %}
+                    <span class="text-body-tertiary">（尚無評價）</span>
+                {% endif %}
+            </span>
+            <span class="text-nowrap" title="收藏數"><i class="bi bi-heart"></i> {{ item.favorite_count }}</span>
+        </div>
+    </div>
+</div>

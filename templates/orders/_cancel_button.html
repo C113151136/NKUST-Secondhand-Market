@@ -1,0 +1,6 @@
+{# 取消訂單按鈕（需要變數 o） #}
+<form method="post" action="{{ url_for('orders.cancel', order_id=o.order_id) }}"
+      class="confirm-form" data-confirm="確定要取消訂單 #{{ o.order_id }}「{{ o.title }}」嗎？商品會重新開放購買。">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> 取消訂單</button>
+</form>

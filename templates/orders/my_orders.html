@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stars %}
+
+{% block title %}我的訂單 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-3">我的訂單</h1>
+
+<ul class="nav nav-tabs mb-3">
+    {% for code, label in [('buying', '我買的'), ('selling', '我賣的')] %}
+        <li class="nav-item">
+            <a class="nav-link {{ 'active' if tab == code }}" href="{{ url_for('orders.my_orders', tab=code) }}">
+                {{ label }}
+                {% if counts[code] %}
+                    <span class="badge rounded-pill text-bg-danger" title="進行中">{{ counts[code] }}</span>
+                {% endif %}
+            </a>
+        </li>
+    {% endfor %}
+</ul>
+
+{% if orders %}
+    <div class="list-group">
+        {% for o in orders %}
+            {% set color, label = order_status[o.status] %}
+            {# 已結束且不必再處理的訂單淡一點（已完成但自己還沒評價的不算） #}
+            {% set inactive = o.status in ('rejected', 'cancelled') or (o.status == 'completed' and o.my_score) %}
+            <div class="list-group-item py-3 {{ 'order-inactive' if inactive }}">
+                <div class="d-flex align-items-center gap-3">
+                    {% if o.cover_path %}
+                        <img src="{{ url_for('static', filename=o.cover_path) }}" alt="" class="rounded my-item-thumb">
+                    {% else %}
+                        <div class="rounded my-item-thumb item-cover-empty fs-4"><i class="bi bi-image"></i></div>
+                    {% endif %}
+
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="small text-muted">訂單 #{{ o.order_id }} · {{ o.created_at.strftime('%Y/%m/%d %H:%M') }}</div>
+                        <a href="{{ url_for('items.detail', item_id=o.item_id) }}"
+                           class="fw-bold text-reset text-decoration-none d-block text-truncate">{{ o.title }}</a>
+                        <div class="small">
+                            <span class="text-danger fw-bold">{{ o.final_price|price }}</span>
+                            · {{ '賣家' if tab == 'buying' else '買家' }}：<a href="{{ url_for('users.profile', user_id=o.other_id) }}" class="text-reset position-relative">{{ o.other_nickname }}</a>
+                        </div>
+                        {% if o.meet_time or o.meet_place %}
+                            <div class="small text-muted">
+                                <i class="bi bi-calendar-event"></i>
+                                面交：{{ o.meet_time.strftime('%m/%d %H:%M') if o.meet_time }} {{ o.meet_place or '' }}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="text-end">
+                        <span class="badge text-bg-{{ color }} text-nowrap">{{ label }}</span>
+                        {% if o.status == 'completed' and not o.my_score %}
+                            <div><span class="badge rounded-pill text-bg-danger mt-1">待評價</span></div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {# 進行中的訂單：傳訊息給對方（約面交） #}
+                {% if o.status in ('pending', 'accepted') %}
+                    <form method="post" action="{{ url_for('messages.from_order', order_id=o.order_id) }}" class="text-end mt-2">
+                        {{ csrf_field() }}
+                        <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-chat-dots"></i> 傳訊息給{{ '賣家' if tab == 'buying' else '買家' }}</button>
+                    </form>
+                {% endif %}
+
+                {# 賣家對待確認訂單的操作 #}
+                {% if tab == 'selling' and o.status == 'pending' %}
+                    <div class="d-flex gap-2 justify-content-end mt-2">
+                        <form method="post" action="{{ url_for('orders.reject', order_id=o.order_id) }}"
+                              class="confirm-form" data-confirm="確定要拒絕訂單 #{{ o.order_id }}「{{ o.title }}」嗎？商品會重新開放購買。">
+                            {{ csrf_field() }}
+                            <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i> 拒絕</button>
+                        </form>
+                        <form method="post" action="{{ url_for('orders.accept', order_id=o.order_id) }}"
+                              class="confirm-form" data-confirm="確定要接受訂單 #{{ o.order_id }}「{{ o.title }}」嗎？">
+                            {{ csrf_field() }}
+                            <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> 接受</button>
+                        </form>
+                    </div>
+                {% endif %}
+
+                {# 已接受：顯示雙方確認進度，以及「面交完成」／取消 #}
+                {% if o.status == 'accepted' %}
+                    {% set i_confirmed = o.buyer_confirmed if tab == 'buying' else o.seller_confirmed %}
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                        <span class="small text-muted me-auto">
+                            面交完成確認：
+                            {% for who, ok in [('買家', o.buyer_confirmed), ('賣家', o.seller_confirmed)] %}
+                                <span class="{{ 'text-success' if ok else 'text-muted' }}">
+                                    <i class="bi {{ 'bi-check-circle-fill' if ok else 'bi-circle' }}"></i> {{ who }}
+                                </span>
+                            {% endfor %}
+                        </span>
+                        {% if i_confirmed %}
+                            <span class="small text-primary">你已確認，等待{{ '賣家' if tab == 'buying' else '買家' }}確認</span>
+                        {% else %}
+                            {% include "orders/_cancel_button.html" %}
+                            <form method="post" action="{{ url_for('orders.confirm', order_id=o.order_id) }}"
+                                  class="confirm-form" data-confirm="確定已經完成面交（{{ '已拿到商品' if tab == 'buying' else '已交付商品並收到款項' }}）了嗎？按下後不能取消訂單。">
+                                {{ csrf_field() }}
+                                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-hand-thumbs-up"></i> 面交完成</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% elif o.status == 'completed' %}
+                    {% set other = '賣家' if tab == 'buying' else '買家' %}
+                    <div class="border-top mt-2 pt-2 small">
+                        {% if o.my_score %}
+                            <div>你給{{ other }}：{{ stars(o.my_score) }}
+                                {% if o.my_comment %}<span class="text-muted">「{{ o.my_comment }}」</span>{% endif %}</div>
+                        {% else %}
+                            <form method="post" action="{{ url_for('orders.review', order_id=o.order_id) }}" class="review-form">
+                                {{ csrf_field() }}
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                    <span class="fw-bold">給{{ other }} {{ o.other_nickname }} 評價：</span>
+                                    <div class="star-input" role="radiogroup" aria-label="星等">
+                                        {# 由 5 排到 1，搭配 CSS row-reverse，滑過某顆星時連同左邊的星一起亮 #}
+                                        {% for n in range(5, 0, -1) %}
+                                            <input type="radio" name="score" value="{{ n }}" id="star-{{ o.order_id }}-{{ n }}" required>
+                                            <label for="star-{{ o.order_id }}-{{ n }}" title="{{ n }} 星"><i class="bi bi-star-fill"></i></label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <input type="text" name="comment" class="form-control form-control-sm" maxlength="500"
+                                           placeholder="留言（選填，最多 500 字）">
+                                    <button type="submit" class="btn btn-sm btn-warning text-nowrap"><i class="bi bi-send"></i> 送出評價</button>
+                                </div>
+                                <div class="form-text">評價送出後不能修改。</div>
+                            </form>
+                        {% endif %}
+                        {% if o.their_score %}
+                            <div class="mt-1">{{ other }}給你：{{ stars(o.their_score) }}
+                                {% if o.their_comment %}<span class="text-muted">「{{ o.their_comment }}」</span>{% endif %}</div>
+                        {% elif o.my_score %}
+                            <div class="mt-1 text-muted">{{ other }}還沒評價你。</div>
+                        {% endif %}
+                    </div>
+                {% elif o.status == 'pending' and tab == 'buying' %}
+                    <div class="d-flex justify-content-end mt-2">
+                        {% include "orders/_cancel_button.html" %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-receipt fs-1"></i>
+        <p class="mt-2">
+            {% if tab == 'buying' %}你還沒有買過東西，<a href="{{ url_for('items.index') }}">去逛逛</a>。
+            {% else %}還沒有人向你下單。{% endif %}
+        </p>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 接受／拒絕／取消／面交完成前先確認
+// 評價送出前確認（送出後不能修改）
+document.querySelectorAll(".review-form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+        var checked = form.querySelector("input[name=score]:checked");
+        if (checked && !confirm("確定給 " + checked.value + " 星嗎？評價送出後不能修改。")) e.preventDefault();
+    });
+});
+
+document.querySelectorAll(".confirm-form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+        if (!confirm(form.dataset.confirm)) e.preventDefault();
+    });
+});
+</script>
+{% endblock %}

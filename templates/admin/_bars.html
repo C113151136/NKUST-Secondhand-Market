@@ -1,0 +1,16 @@
+{# 單一數列的水平長條圖。rows：資料列；label_key、value_key：欄位名稱；fmt：數值顯示方式 #}
+{% macro hbars(rows, label_key, value_key, unit='', title='') %}
+    {% set max_v = rows|map(attribute=value_key)|max if rows else 0 %}
+    <div class="hbars" role="table" aria-label="{{ title }}">
+        {% for r in rows %}
+            {% set v = r[value_key] or 0 %}
+            <div class="hbar-row" role="row" title="{{ r[label_key] }}：{{ '{:,}'.format(v) }}{{ unit }}">
+                <span class="hbar-label text-truncate" role="cell">{{ r[label_key] }}</span>
+                <span class="hbar-track" role="presentation">
+                    <span class="hbar-fill" style="width: {{ (v * 100 / max_v) if max_v else 0 }}%"></span>
+                </span>
+                <span class="hbar-value" role="cell">{{ '{:,}'.format(v) }}{{ unit }}</span>
+            </div>
+        {% endfor %}
+    </div>
+{% endmacro %}

@@ -1,0 +1,15 @@
+﻿.env
+.venv/
+__pycache__/
+static/uploads/*
+!static/uploads/.gitkeep
+
+# 測試執行記錄與截圖（每次跑測試都會重新產生）
+tests/*.log
+tests/shots/
+
+# Claude Code 的專案說明（內部備註，不上傳）
+.claude/
+
+# 簡報、海報等報告用的檔案（不上傳）
+docs/報告製作/

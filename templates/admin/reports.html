@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}檢舉 - 管理後台{% endblock %}
+
+{% block content %}
+{% set active = 'reports' %}
+{% include "admin/_nav.html" %}
+
+<ul class="nav nav-tabs mb-3">
+    {% for code, label in [('pending', '待處理'), ('resolved', '已處理')] %}
+        <li class="nav-item">
+            <a class="nav-link {{ 'active' if status == code }}" href="{{ url_for('admin.reports', status=code) }}">
+                {{ label }} <span class="badge text-bg-secondary">{{ counts.get(code, 0) }}</span>
+            </a>
+        </li>
+    {% endfor %}
+</ul>
+
+{% if rows %}
+    <div class="list-group">
+        {% for r in rows %}
+            {% set badge = status_badges[r.item_status] %}
+            <div class="list-group-item py-3" id="report-{{ r.report_id }}">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <div class="small text-muted">檢舉 #{{ r.report_id }} · 檢舉人：
+                            <a href="{{ url_for('users.profile', user_id=r.reporter_id) }}">{{ r.reporter_nickname }}</a>
+                            {% if r.same_item_reports > 1 %}
+                                <span class="badge text-bg-danger ms-1">這件商品共被檢舉 {{ r.same_item_reports }} 次</span>
+                            {% endif %}
+                        </div>
+                        <a href="{{ url_for('items.detail', item_id=r.item_id) }}" class="fw-bold">{{ r.title }}</a>
+                        <span class="badge text-bg-{{ badge[0] }}">{{ badge[1] }}</span>
+                        <div class="small">賣家：<a href="{{ url_for('users.profile', user_id=r.seller_id) }}">{{ r.seller_nickname }}</a>
+                            {% if r.seller_status != 'active' %}<span class="badge text-bg-dark">已停權</span>{% endif %}</div>
+                        <div class="mt-1">{{ r.reason }}</div>
+                    </div>
+                    {% if r.status == 'pending' %}
+                        <div class="d-flex flex-wrap align-items-start gap-2">
+                            {% for action, label, cls, msg in [
+                                ('dismiss', '不成立', 'btn-outline-secondary', '確定這筆檢舉不成立？'),
+                                ('remove_item', '下架商品', 'btn-warning', '確定下架「' ~ r.title ~ '」？進行中的訂單會被取消。'),
+                                ('ban_seller', '停權賣家並下架', 'btn-danger', '確定停權賣家「' ~ r.seller_nickname ~ '」並下架這件商品？該會員所有進行中的訂單都會被取消。'),
+                            ] %}
+                                {% if not (action == 'ban_seller' and r.seller_status != 'active') %}
+                                    <form method="post" action="{{ url_for('admin.resolve_report', report_id=r.report_id) }}"
+                                          class="confirm-form" data-confirm="{{ msg }}">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="action" value="{{ action }}">
+                                        <button type="submit" class="btn btn-sm {{ cls }}">{{ label }}</button>
+                                    </form>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <span class="badge text-bg-success align-self-start">已處理</span>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-flag fs-1"></i>
+        <p class="mt-2">{{ '沒有待處理的檢舉。' if status == 'pending' else '還沒有處理過的檢舉。' }}</p>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% include "_confirm_forms.html" %}{% endblock %}

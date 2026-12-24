@@ -1,0 +1,22 @@
+{# 分頁列；需要 page、pages。page_url(n) 定義在 routes/items.py，會保留網址上其他參數 #}
+{% if pages > 1 %}
+<nav aria-label="分頁" class="mt-4">
+    <ul class="pagination justify-content-center flex-wrap">
+        <li class="page-item {{ 'disabled' if page <= 1 }}">
+            <a class="page-link" href="{{ page_url(page - 1) if page > 1 else '#' }}" aria-label="上一頁">&laquo;</a>
+        </li>
+        {% for n in range(1, pages + 1) %}
+            {% if n == 1 or n == pages or (n - page)|abs <= 2 %}
+                <li class="page-item {{ 'active' if n == page }}">
+                    <a class="page-link" href="{{ page_url(n) }}" {{ 'aria-current="page"'|safe if n == page }}>{{ n }}</a>
+                </li>
+            {% elif (n - page)|abs == 3 %}
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+            {% endif %}
+        {% endfor %}
+        <li class="page-item {{ 'disabled' if page >= pages }}">
+            <a class="page-link" href="{{ page_url(page + 1) if page < pages else '#' }}" aria-label="下一頁">&raquo;</a>
+        </li>
+    </ul>
+</nav>
+{% endif %}

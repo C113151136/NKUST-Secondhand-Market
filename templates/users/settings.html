@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}帳號設定 - 高科大二手市集{% endblock %}
+
+{% macro field(name, label, type="text", value="", help=None, attrs="") %}
+    <div class="mb-3">
+        <label for="{{ name }}" class="form-label">{{ label }}</label>
+        <input type="{{ type }}" class="form-control {{ 'is-invalid' if errors.get(name) }}"
+               id="{{ name }}" name="{{ name }}" value="{{ value }}" {{ attrs|safe }}>
+        {% if errors.get(name) %}
+            <div class="invalid-feedback">{{ errors[name] }}</div>
+        {% elif help %}
+            <div class="form-text">{{ help }}</div>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <h1 class="h4 mb-3">帳號設定</h1>
+        <p class="text-muted small">
+            登入信箱：{{ g.user.email }}（不能修改）·
+            <a href="{{ url_for('users.profile', user_id=g.user.user_id) }}">查看我的個人頁</a>
+        </p>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h6 mb-3">修改暱稱</h2>
+                <form method="post" novalidate>
+                    {{ csrf_field() }}
+                    <input type="hidden" name="form" value="nickname">
+                    {{ field("nickname", "暱稱", "text",
+                             form.nickname if form.get('form') == 'nickname' else g.user.nickname,
+                             help="最多 " ~ nickname_max ~ " 字", attrs='required maxlength="' ~ nickname_max ~ '"') }}
+                    <button type="submit" class="btn btn-primary">儲存暱稱</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 mb-3">修改密碼</h2>
+                <form method="post" novalidate>
+                    {{ csrf_field() }}
+                    <input type="hidden" name="form" value="password">
+                    {{ field("current_password", "目前的密碼", "password", attrs='required autocomplete="current-password"') }}
+                    {{ field("new_password", "新密碼", "password", help="至少 " ~ password_min ~ " 個字元",
+                             attrs='required minlength="' ~ password_min ~ '" maxlength="' ~ password_max ~ '" autocomplete="new-password"') }}
+                    {{ field("new_password2", "確認新密碼", "password", attrs='required autocomplete="new-password"') }}
+                    <button type="submit" class="btn btn-primary">更新密碼</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stars %}
+
+{% block title %}{{ user.nickname }} 的個人頁 - 高科大二手市集{% endblock %}
+
+{% block content %}
+{% if user.status != 'active' %}
+    <div class="alert alert-danger"><i class="bi bi-slash-circle"></i> 這個帳號已被停權（只有管理員看得到這頁）。</div>
+{% endif %}
+
+<div class="row g-4">
+    {# 左欄：基本資料與信用分數 #}
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body text-center">
+                <i class="bi bi-person-circle display-3 text-secondary"></i>
+                <h1 class="h4 mt-2 mb-1">{{ user.nickname }}</h1>
+                {% if user.role == 'admin' %}<span class="badge text-bg-danger mb-1">管理員</span>{% endif %}
+                <div class="small text-muted">{{ user.created_at.strftime('%Y/%m') }} 加入</div>
+                {% if is_me %}
+                    <a href="{{ url_for('users.settings') }}" class="btn btn-sm btn-outline-secondary mt-2">
+                        <i class="bi bi-gear"></i> 帳號設定
+                    </a>
+                {% endif %}
+
+                <hr>
+                {% if user.rating_count %}
+                    <div class="display-6 fw-bold">{{ '%.2f'|format(user.rating_avg) }}</div>
+                    <div class="fs-5">{{ stars(user.rating_avg|round|int) }}</div>
+                    <div class="small text-muted mb-3">{{ user.rating_count }} 則評價</div>
+                    {# 各星等長條 #}
+                    {% for score, n in dist.items() %}
+                        <div class="d-flex align-items-center gap-2 small mb-1">
+                            <span class="text-nowrap" style="width: 2.5em">{{ score }} 星</span>
+                            <div class="progress flex-grow-1" role="progressbar" aria-label="{{ score }} 星" style="height: .6rem"
+                                 aria-valuenow="{{ n }}" aria-valuemin="0" aria-valuemax="{{ user.rating_count }}">
+                                <div class="progress-bar bg-warning" style="width: {{ (n * 100 / user.rating_count)|round(1) }}%"></div>
+                            </div>
+                            <span class="text-muted text-end" style="width: 2em">{{ n }}</span>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-muted py-2">尚無評價</div>
+                {% endif %}
+
+                <hr>
+                <div class="row text-center small">
+                    <div class="col"><div class="fs-5 fw-bold">{{ stats.on_sale }}</div>販售中</div>
+                    <div class="col"><div class="fs-5 fw-bold">{{ stats.sold }}</div>賣出</div>
+                    <div class="col"><div class="fs-5 fw-bold">{{ stats.bought }}</div>買到</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# 右欄：販售中商品、收到的評價 #}
+    <div class="col-lg-8">
+        <h2 class="h5 mb-3">販售中的商品 <span class="text-muted small">（{{ stats.on_sale }}）</span></h2>
+        {% if items %}
+            <div class="row row-cols-2 row-cols-md-3 g-3 mb-2">
+                {% for item in items %}
+                    <div class="col">{% include "_item_card.html" %}</div>
+                {% endfor %}
+            </div>
+            {% if stats.on_sale > items|length %}
+                <p class="small text-muted">只顯示最新 {{ items|length }} 件。</p>
+            {% endif %}
+        {% else %}
+            <p class="text-muted">目前沒有販售中的商品。</p>
+        {% endif %}
+
+        <h2 class="h5 mt-4 mb-3">收到的評價 <span class="text-muted small">（{{ user.rating_count }}）</span></h2>
+        {% if reviews %}
+            <div class="list-group">
+                {% for r in reviews %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span>
+                                {{ stars(r.score) }}
+                                <span class="badge text-bg-light border ms-1">{{ '買家評價' if r.from_buyer else '賣家評價' }}</span>
+                            </span>
+                            <span class="small text-muted">{{ r.created_at.strftime('%Y/%m/%d') }}</span>
+                        </div>
+                        {% if r.comment %}<div class="mt-1">{{ r.comment }}</div>{% endif %}
+                        <div class="small text-muted mt-1">
+                            {% if r.reviewer_status == 'active' %}
+                                <a href="{{ url_for('users.profile', user_id=r.reviewer_id) }}" class="text-reset">{{ r.reviewer_nickname }}</a>
+                            {% else %}{{ r.reviewer_nickname }}{% endif %}
+                            · 交易商品：{{ r.title }}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-muted">還沒有收到評價。</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

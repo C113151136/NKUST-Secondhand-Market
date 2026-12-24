@@ -1,0 +1,8 @@
+<script>
+// class="confirm-form" 的表單送出前跳出確認視窗（內容在 data-confirm）
+document.querySelectorAll(".confirm-form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+        if (!confirm(form.dataset.confirm)) e.preventDefault();
+    });
+});
+</script>

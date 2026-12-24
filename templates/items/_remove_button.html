@@ -1,0 +1,8 @@
+{# 下架按鈕（POST + CSRF，按下前先確認）；需要 item（含 item_id、title） #}
+<form method="post" action="{{ url_for('items.remove', item_id=item.item_id) }}" class="d-inline remove-form"
+      data-title="{{ item.title }}">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-sm btn-outline-danger {{ extra_class }}">
+        <i class="bi bi-archive"></i> 下架
+    </button>
+</form>

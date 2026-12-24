@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}通知 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h1 class="h4 mb-0">通知</h1>
+    {% if unread_noti %}
+        <form method="post" action="{{ url_for('messages.read_all_notifications') }}">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i> 全部標為已讀</button>
+        </form>
+    {% endif %}
+</div>
+
+{% if rows %}
+    <div class="list-group">
+        {% for n in rows %}
+            {% set icon, endpoint = types.get(n.type, ('bi-bell', None)) %}
+            {% set tag = 'a' if endpoint else 'div' %}
+            <{{ tag }} {% if endpoint %}href="{{ url_for(endpoint) }}"{% endif %}
+               class="list-group-item {{ 'list-group-item-action' if endpoint }} d-flex gap-3 align-items-start {{ 'noti-unread' if not n.is_read }}">
+                <i class="bi {{ icon }} fs-5 text-primary"></i>
+                <div class="flex-grow-1">
+                    <div>{{ n.content }}</div>
+                    <div class="small text-muted">{{ n.created_at.strftime('%Y/%m/%d %H:%M') }}</div>
+                </div>
+                {% if not n.is_read %}<span class="badge text-bg-danger">新</span>{% endif %}
+            </{{ tag }}>
+        {% endfor %}
+    </div>
+    {% include "_pagination.html" %}
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-bell fs-1"></i>
+        <p class="mt-2">目前沒有通知。</p>
+    </div>
+{% endif %}
+{% endblock %}

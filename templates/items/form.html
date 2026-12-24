@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+
+{# 刊登與編輯共用：mode == 'edit' 時為編輯 #}
+{% set is_edit = mode == 'edit' %}
+{% set page_title = '編輯商品' if is_edit else '刊登商品' %}
+
+{% block title %}{{ page_title }} - 高科大二手市集{% endblock %}
+
+{# 欄位錯誤訊息 #}
+{% macro error(name) %}
+    {% if errors.get(name) %}<div class="invalid-feedback">{{ errors[name] }}</div>{% endif %}
+{% endmacro %}
+{% macro invalid(name) %}{{ 'is-invalid' if errors.get(name) }}{% endmacro %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <h1 class="h4 mb-4">{{ page_title }}</h1>
+
+        {% if errors %}
+            <div class="alert alert-danger py-2">有 {{ errors|length }} 個欄位需要修正，請看下方紅字。</div>
+        {% endif %}
+
+        <form method="post" enctype="multipart/form-data" novalidate class="card shadow-sm">
+            {{ csrf_field() }}
+            <div class="card-body p-4">
+                <div class="mb-3">
+                    <label for="title" class="form-label">商品名稱</label>
+                    <input type="text" class="form-control {{ invalid('title') }}" id="title" name="title"
+                           value="{{ data.title }}" maxlength="100" required placeholder="例如：微積分 第十版">
+                    {{ error('title') }}
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="price" class="form-label">價格</label>
+                        <div class="input-group has-validation">
+                            <span class="input-group-text">$</span>
+                            <input type="text" inputmode="numeric" class="form-control {{ invalid('price') }}"
+                                   id="price" name="price" value="{{ data.price }}" maxlength="7" required
+                                   placeholder="0 表示免費贈送">
+                            {{ error('price') }}
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="item_condition" class="form-label">商品狀況</label>
+                        <select class="form-select {{ invalid('item_condition') }}" id="item_condition"
+                                name="item_condition" required>
+                            <option value="">請選擇</option>
+                            {% for code, label in conditions.items() %}
+                                <option value="{{ code }}" {{ 'selected' if data.item_condition == code }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        {{ error('item_condition') }}
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="category_id" class="form-label">分類</label>
+                        <select class="form-select {{ invalid('category_id') }}" id="category_id"
+                                name="category_id" required>
+                            <option value="">請選擇</option>
+                            {% for c in categories %}
+                                <option value="{{ c.category_id }}"
+                                        {{ 'selected' if data.category_id|string == c.category_id|string }}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {{ error('category_id') }}
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="campus_id" class="form-label">面交校區</label>
+                        <select class="form-select {{ invalid('campus_id') }}" id="campus_id"
+                                name="campus_id" required>
+                            <option value="">請選擇</option>
+                            {% for c in campuses %}
+                                <option value="{{ c.campus_id }}"
+                                        {{ 'selected' if data.campus_id|string == c.campus_id|string }}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {{ error('campus_id') }}
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="description" class="form-label">商品說明</label>
+                    <textarea class="form-control {{ invalid('description') }}" id="description" name="description"
+                              rows="6" maxlength="2000" required
+                              placeholder="新舊程度、購買時間、有無瑕疵、方便面交的時段……">{{ data.description }}</textarea>
+                    {{ error('description') }}
+                    <div class="form-text">最多 2000 字。</div>
+                </div>
+
+                {% if is_edit and images %}
+                <div class="mb-3">
+                    <div class="form-label">目前的圖片</div>
+                    <div class="d-flex flex-wrap gap-3">
+                        {% for img in images %}
+                            <div class="border rounded p-2 text-center small existing-image">
+                                <img src="{{ url_for('static', filename=img.file_path) }}" alt="第 {{ loop.index }} 張"
+                                     class="rounded upload-thumb d-block mb-2">
+                                <div class="form-check text-start">
+                                    <input class="form-check-input" type="radio" name="cover_image"
+                                           id="cover{{ img.image_id }}" value="{{ img.image_id }}"
+                                           {{ 'checked' if img.image_id == cover_id }}>
+                                    <label class="form-check-label" for="cover{{ img.image_id }}">封面</label>
+                                </div>
+                                <div class="form-check text-start">
+                                    <input class="form-check-input" type="checkbox" name="delete_images"
+                                           id="del{{ img.image_id }}" value="{{ img.image_id }}"
+                                           {{ 'checked' if img.image_id in delete_ids }}>
+                                    <label class="form-check-label text-danger" for="del{{ img.image_id }}">刪除</label>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="mb-4">
+                    <label for="images" class="form-label">{{ '新增圖片（選填）' if is_edit else '商品圖片' }}</label>
+                    <input type="file" class="form-control {{ invalid('images') }}" id="images" name="images"
+                           multiple accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp">
+                    {{ error('images') }}
+                    <div class="form-text">
+                        {% if is_edit %}
+                            保留＋新增合計 1–5 張，每張最多 5 MB。新圖片會排在保留的圖片後面。
+                        {% else %}
+                            1–5 張，每張最多 5 MB，支援 jpg、png、gif、webp。<strong>第 1 張是封面</strong>。
+                        {% endif %}
+                        {% if errors %}<span class="text-danger">表單有錯誤時，瀏覽器會清空已選的圖片，請重新選擇。</span>{% endif %}
+                    </div>
+                    <div id="imagePreview" class="d-flex flex-wrap gap-2 mt-2"></div>
+                </div>
+
+                <div class="d-flex gap-2 justify-content-end">
+                    {% if is_edit %}
+                        <a href="{{ url_for('items.detail', item_id=item_id) }}" class="btn btn-outline-secondary">取消</a>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> 儲存</button>
+                    {% else %}
+                        <a href="{{ url_for('items.index') }}" class="btn btn-outline-secondary">取消</a>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-upload"></i> 刊登</button>
+                    {% endif %}
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 選完圖片後立即預覽，並先在瀏覽器檢查張數與大小（伺服器端仍會再檢查一次）
+(function () {
+    const input = document.getElementById("images");
+    const preview = document.getElementById("imagePreview");
+    const MAX_COUNT = 5, MAX_SIZE = 5 * 1024 * 1024;
+
+    input.addEventListener("change", function () {
+        preview.replaceChildren();
+        const files = Array.from(input.files);
+        let problem = "";
+        if (files.length > MAX_COUNT) problem = `最多只能選 ${MAX_COUNT} 張圖片。`;
+        const tooBig = files.find(f => f.size > MAX_SIZE);
+        if (!problem && tooBig) problem = `「${tooBig.name}」超過 5 MB。`;
+        input.setCustomValidity(problem);
+        input.classList.toggle("is-invalid", !!problem);
+        if (problem) {
+            const msg = document.createElement("div");
+            msg.className = "text-danger small w-100";
+            msg.textContent = problem;          // textContent：檔名不會被當成 HTML
+            preview.append(msg);
+            return;
+        }
+        files.forEach((file, i) => {
+            const box = document.createElement("div");
+            box.className = "position-relative";
+            const img = document.createElement("img");
+            img.src = URL.createObjectURL(file);
+            img.className = "border rounded upload-thumb";
+            img.alt = file.name;
+            box.append(img);
+            if (i === 0) {
+                const badge = document.createElement("span");
+                badge.className = "badge text-bg-primary position-absolute top-0 start-0 m-1";
+                badge.textContent = "封面";
+                box.append(badge);
+            }
+            preview.append(box);
+        });
+    });
+
+    // 有問題時擋住送出（novalidate 讓瀏覽器不會自己擋，所以手動檢查）
+    input.form.addEventListener("submit", function (e) {
+        if (!input.checkValidity()) {
+            e.preventDefault();
+            input.focus();
+        }
+    });
+})();
+</script>
+{% endblock %}

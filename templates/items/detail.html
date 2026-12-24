@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+
+{% block title %}{{ item.title }} - 高科大二手市集{% endblock %}
+
+{# status_badges 定義在 routes/items.py，所有模板共用 #}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="{{ url_for('items.index') }}">首頁</a></li>
+        <li class="breadcrumb-item">
+            <a href="{{ url_for('items.search', category=item.category_id) }}">{{ item.category_name }}</a>
+        </li>
+        <li class="breadcrumb-item active text-truncate" aria-current="page">{{ item.title }}</li>
+    </ol>
+</nav>
+
+{% if item.status == 'removed' %}
+    <div class="alert alert-dark"><i class="bi bi-eye-slash"></i> 這件商品已下架，只有賣家與管理員看得到。</div>
+{% endif %}
+{% if item.seller_status != 'active' %}
+    <div class="alert alert-danger"><i class="bi bi-slash-circle"></i> 賣家帳號已被停權，這件商品只有管理員看得到。</div>
+{% endif %}
+
+<div class="row g-4">
+    {# ---------- 左：圖片 ---------- #}
+    <div class="col-lg-7">
+        {% if images|length > 1 %}
+            <div id="itemCarousel" class="carousel slide border rounded overflow-hidden bg-light">
+                <div class="carousel-inner">
+                    {% for img in images %}
+                        <div class="carousel-item {{ 'active' if loop.first }}">
+                            <img src="{{ url_for('static', filename=img.file_path) }}" class="d-block w-100 detail-image"
+                                 alt="{{ item.title }} 第 {{ loop.index }} 張圖">
+                        </div>
+                    {% endfor %}
+                </div>
+                <button class="carousel-control-prev" type="button" data-bs-target="#itemCarousel" data-bs-slide="prev">
+                    <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                    <span class="visually-hidden">上一張</span>
+                </button>
+                <button class="carousel-control-next" type="button" data-bs-target="#itemCarousel" data-bs-slide="next">
+                    <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                    <span class="visually-hidden">下一張</span>
+                </button>
+            </div>
+            <div class="d-flex gap-2 mt-2 flex-wrap">
+                {% for img in images %}
+                    <button type="button" class="btn p-0 border detail-thumb" data-bs-target="#itemCarousel"
+                            data-bs-slide-to="{{ loop.index0 }}" aria-label="第 {{ loop.index }} 張圖">
+                        <img src="{{ url_for('static', filename=img.file_path) }}" alt="">
+                    </button>
+                {% endfor %}
+            </div>
+        {% elif images %}
+            <img src="{{ url_for('static', filename=images[0].file_path) }}"
+                 class="w-100 border rounded detail-image bg-light" alt="{{ item.title }}">
+        {% else %}
+            <div class="border rounded item-cover-empty detail-image" aria-label="沒有圖片">
+                <i class="bi bi-image"></i>
+            </div>
+        {% endif %}
+    </div>
+
+    {# ---------- 右：資訊與購買 ---------- #}
+    <div class="col-lg-5">
+        {% set badge = status_badges[item.status] %}
+        <span class="badge text-bg-{{ badge[0] }} mb-2">{{ badge[1] }}</span>
+        <h1 class="h3 fw-bold">{{ item.title }}</h1>
+        <div class="display-6 fw-bold text-danger mb-3">{{ item.price|price }}</div>
+
+        <table class="table table-sm mb-3">
+            <tbody>
+                <tr><th class="text-muted fw-normal w-25">狀況</th><td>{{ item.item_condition|condition_label }}</td></tr>
+                <tr><th class="text-muted fw-normal">分類</th><td>{{ item.category_name }}</td></tr>
+                <tr><th class="text-muted fw-normal">面交校區</th><td><i class="bi bi-geo-alt"></i> {{ item.campus_name }}</td></tr>
+                <tr><th class="text-muted fw-normal">上架時間</th><td>{{ item.created_at.strftime('%Y/%m/%d %H:%M') }}</td></tr>
+                <tr><th class="text-muted fw-normal">收藏</th><td><i class="bi bi-heart"></i> {{ favorite_count }} 人</td></tr>
+            </tbody>
+        </table>
+
+        {# 購買按鈕：依身分與商品狀態顯示不同內容 #}
+        <div class="d-grid mb-4">
+            {% if is_owner and item.status == 'available' %}
+                <a class="btn btn-outline-primary btn-lg" href="{{ url_for('items.edit', item_id=item.item_id) }}">
+                    <i class="bi bi-pencil-square"></i> 編輯商品
+                </a>
+                <div class="text-end mt-2">
+                    {% set extra_class = '' %}
+                    {% include "items/_remove_button.html" %}
+                </div>
+            {% elif is_owner and item.status == 'reserved' %}
+                <a class="btn btn-warning btn-lg" href="{{ url_for('orders.my_orders', tab='selling') }}">
+                    <i class="bi bi-receipt"></i> 有人預約了，到「我賣的」處理
+                </a>
+            {% elif is_owner %}
+                <button class="btn btn-outline-secondary btn-lg" disabled>這是你的商品</button>
+            {% elif my_order %}
+                {# 自己預約的：顯示訂單進度 #}
+                <div class="alert alert-info mb-0">
+                    <i class="bi bi-bookmark-check"></i>
+                    <strong>你已預約這件商品</strong>（訂單 #{{ my_order.order_id }}）<br>
+                    <span class="small">
+                        {% if my_order.status == 'pending' %}等待賣家確認中。{% else %}賣家已接受，請透過站內訊息約面交。{% endif %}
+                        <a href="{{ url_for('orders.my_orders', tab='buying') }}" class="alert-link">到「我的訂單」查看或取消</a>
+                    </span>
+                </div>
+            {% elif item.status == 'reserved' %}
+                <button class="btn btn-secondary btn-lg" disabled>已被預約</button>
+            {% elif item.status == 'sold' %}
+                <button class="btn btn-secondary btn-lg" disabled>已售出</button>
+            {% elif item.status == 'removed' %}
+                <button class="btn btn-secondary btn-lg" disabled>已下架</button>
+            {% elif not g.user %}
+                <a class="btn btn-primary btn-lg"
+                   href="{{ url_for('auth.login', next=url_for('items.detail', item_id=item.item_id)) }}">
+                    登入後購買
+                </a>
+            {% else %}
+                <form method="post" action="{{ url_for('orders.place', item_id=item.item_id) }}" id="orderForm"
+                      class="d-grid" data-title="{{ item.title }}" data-price="{{ item.price|price }}">
+                    {{ csrf_field() }}
+                    <button type="submit" class="btn btn-primary btn-lg" id="orderButton">
+                        <i class="bi bi-cart-check"></i> 我要買
+                    </button>
+                </form>
+                <div class="form-text text-center">先預約先贏；賣家確認後再透過站內訊息約面交。</div>
+            {% endif %}
+        </div>
+
+        {# 次要操作：收藏、私訊、檢舉 #}
+        {% if not is_owner and item.status != 'removed' %}
+            <div class="d-flex flex-wrap gap-2 mb-4" id="itemActions">
+                {% if g.user %}
+                    <form method="post" action="{{ url_for('items.toggle_favorite', item_id=item.item_id) }}">
+                        {{ csrf_field() }}
+                        {% if is_favorited %}
+                            <button type="submit" class="btn btn-danger"><i class="bi bi-heart-fill"></i> 已收藏</button>
+                        {% else %}
+                            <button type="submit" class="btn btn-outline-danger"><i class="bi bi-heart"></i> 收藏</button>
+                        {% endif %}
+                    </form>
+                {% else %}
+                    <a class="btn btn-outline-danger"
+                       href="{{ url_for('auth.login', next=url_for('items.detail', item_id=item.item_id)) }}">
+                        <i class="bi bi-heart"></i> 收藏
+                    </a>
+                {% endif %}
+                {% if g.user %}
+                    <form method="post" action="{{ url_for('messages.start', item_id=item.item_id) }}">
+                        {{ csrf_field() }}
+                        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-chat-dots"></i> 私訊賣家</button>
+                    </form>
+                    <button type="button" class="btn btn-link text-secondary ms-auto" data-bs-toggle="modal" data-bs-target="#reportModal">
+                        <i class="bi bi-flag"></i> 檢舉
+                    </button>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {# 賣家資訊 #}
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h6 text-muted mb-2">賣家</h2>
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-person-circle fs-2 me-3 text-secondary"></i>
+                    <div>
+                        <div><a class="fw-bold text-reset" href="{{ url_for('users.profile', user_id=item.seller_id) }}">{{ item.seller_nickname }}</a></div>
+                        <div class="small">
+                            {% if item.seller_rating_count %}
+                                <i class="bi bi-star-fill text-warning"></i>
+                                {{ '%.2f'|format(item.seller_rating) }}（{{ item.seller_rating_count }} 則評價）
+                            {% else %}
+                                <span class="text-muted">尚無評價</span>
+                            {% endif %}
+                        </div>
+                        <div class="small text-muted">
+                            已成交 {{ seller_sold }} 筆 · {{ item.seller_since.strftime('%Y/%m') }} 加入
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mt-4">
+    <h2 class="h5">商品說明</h2>
+    <div class="border rounded p-3 item-description">{{ item.description }}</div>
+</div>
+
+{# ---------- 管理員：下架商品 ---------- #}
+{% if g.user and g.user.role == 'admin' and not is_owner and item.status != 'removed' %}
+    <div class="card border-danger mt-4">
+        <div class="card-body">
+            <h2 class="h6 text-danger"><i class="bi bi-shield-lock"></i> 管理員操作</h2>
+            <form method="post" action="{{ url_for('admin.admin_remove_item', item_id=item.item_id) }}" class="d-flex flex-wrap gap-2 confirm-form"
+                  data-confirm="確定下架「{{ item.title }}」？進行中的訂單會被取消，並通知賣家。">
+                {{ csrf_field() }}
+                <input type="text" name="reason" class="form-control form-control-sm w-auto flex-grow-1" maxlength="100"
+                       placeholder="下架原因（會通知賣家）" aria-label="下架原因">
+                <button type="submit" class="btn btn-sm btn-danger">下架這件商品</button>
+            </form>
+        </div>
+    </div>
+{% endif %}
+
+{# ---------- 檢舉視窗 ---------- #}
+{% if g.user and not is_owner and item.status != 'removed' %}
+    <div class="modal fade" id="reportModal" tabindex="-1" aria-labelledby="reportModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="post" action="{{ url_for('items.report', item_id=item.item_id) }}">
+                {{ csrf_field() }}
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="reportModalLabel"><i class="bi bi-flag"></i> 檢舉商品</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">「{{ item.title }}」</p>
+                    <div class="mb-3">
+                        <label class="form-label">原因</label>
+                        {% for r in report_reasons %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="category" value="{{ r }}" id="reason{{ loop.index }}" required>
+                                <label class="form-check-label" for="reason{{ loop.index }}">{{ r }}</label>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <label for="reportDetail" class="form-label">說明（選「其他」時必填）</label>
+                    <textarea class="form-control" id="reportDetail" name="detail" rows="3" maxlength="{{ report_detail_max }}"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-danger">送出檢舉</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if is_owner %}{% include "items/_remove_confirm.html" %}{% endif %}
+<script>
+// 我要買：先確認，送出後按鈕改成「處理中」並停用，避免重複點擊
+(function () {
+    const form = document.getElementById("orderForm");
+    if (!form) return;
+    form.addEventListener("submit", function (e) {
+        if (!confirm(`確定要預約購買「${form.dataset.title}」（${form.dataset.price}）嗎？`)) {
+            e.preventDefault();
+            return;
+        }
+        const btn = document.getElementById("orderButton");
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 處理中…';
+    });
+})();
+</script>
+{% include "_confirm_forms.html" %}
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}{{ ('搜尋「' ~ q ~ '」') if q else '瀏覽商品' }} - 高科大二手市集{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    {# ---------- 左：篩選條件 ---------- #}
+    <div class="col-lg-3">
+        <button class="btn btn-outline-secondary w-100 d-lg-none mb-2" type="button"
+                data-bs-toggle="collapse" data-bs-target="#filterPanel" aria-expanded="false">
+            <i class="bi bi-funnel"></i> 篩選條件
+        </button>
+        <div class="collapse d-lg-block" id="filterPanel">
+            <form id="filterForm" method="get" action="{{ url_for('items.search') }}" class="card card-body">
+                <div class="mb-3">
+                    <label for="f_q" class="form-label small fw-bold">關鍵字</label>
+                    <input type="search" class="form-control form-control-sm" id="f_q" name="q" value="{{ q }}"
+                           maxlength="50" placeholder="多個關鍵字用空白分開">
+                </div>
+                <div class="mb-3">
+                    <label for="f_category" class="form-label small fw-bold">分類</label>
+                    <select class="form-select form-select-sm" id="f_category" name="category">
+                        <option value="">全部分類</option>
+                        {% for c in categories %}
+                            <option value="{{ c.category_id }}" {{ 'selected' if f.category == c.category_id|string }}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="f_campus" class="form-label small fw-bold">面交校區</label>
+                    <select class="form-select form-select-sm" id="f_campus" name="campus">
+                        <option value="">全部校區</option>
+                        {% for c in campuses %}
+                            <option value="{{ c.campus_id }}" {{ 'selected' if f.campus == c.campus_id|string }}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="f_condition" class="form-label small fw-bold">商品狀況</label>
+                    <select class="form-select form-select-sm" id="f_condition" name="condition">
+                        <option value="">不限</option>
+                        {% for code, label in conditions.items() %}
+                            <option value="{{ code }}" {{ 'selected' if f.condition == code }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <div class="form-label small fw-bold">價格</div>
+                    <div class="input-group input-group-sm">
+                        <input type="text" inputmode="numeric" class="form-control" name="min_price"
+                               value="{{ f.min_price if f.min_price is not none }}" placeholder="最低" aria-label="最低價格" maxlength="7">
+                        <span class="input-group-text">–</span>
+                        <input type="text" inputmode="numeric" class="form-control" name="max_price"
+                               value="{{ f.max_price if f.max_price is not none }}" placeholder="最高" aria-label="最高價格" maxlength="7">
+                    </div>
+                </div>
+                <input type="hidden" name="sort" value="{{ sort }}">
+                <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search"></i> 套用</button>
+                <a href="{{ url_for('items.search') }}" class="btn btn-link btn-sm w-100 mt-1">清除所有條件</a>
+            </form>
+        </div>
+    </div>
+
+    {# ---------- 右：結果 ---------- #}
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h1 class="h5 mb-0">
+                {% if q %}「{{ q }}」的搜尋結果{% else %}瀏覽商品{% endif %}
+                <span class="text-muted small fw-normal">共 {{ total }} 件</span>
+            </h1>
+            <div class="d-flex align-items-center gap-2">
+                <label for="sortSelect" class="small text-muted text-nowrap">排序</label>
+                {# 改變排序就重新送出左邊的篩選表單（保留所有條件） #}
+                <select id="sortSelect" class="form-select form-select-sm">
+                    {% for code, label in sorts.items() %}
+                        {% if code != 'relevance' or has_keyword %}
+                            <option value="{{ code }}" {{ 'selected' if sort == code }}>{{ label }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        {% if items %}
+            <div class="row row-cols-2 row-cols-md-3 g-3">
+                {% for item in items %}
+                    <div class="col">{% include "_item_card.html" %}</div>
+                {% endfor %}
+            </div>
+            {% include "_pagination.html" %}
+        {% else %}
+            <div class="text-center text-muted py-5">
+                <i class="bi bi-search fs-1"></i>
+                <p class="mt-2 mb-1">找不到符合條件的商品。</p>
+                <p class="small">試試減少關鍵字、放寬價格範圍，或<a href="{{ url_for('items.search') }}">清除所有條件</a>。</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("sortSelect").addEventListener("change", function () {
+    const form = document.getElementById("filterForm");
+    form.elements["sort"].value = this.value;
+    form.submit();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% if page == 1 %}
+<div class="p-4 p-md-5 mb-4 rounded-3 hero">
+    <h1 class="fw-bold">校園二手，好物流轉</h1>
+    <p class="lead mb-0">只限高科大學生，五大校區面交，安心買賣。</p>
+</div>
+{% endif %}
+
+<div class="d-flex align-items-baseline justify-content-between mb-3">
+    <h2 class="h5 mb-0">最新上架</h2>
+    <span class="text-muted small">共 {{ total }} 件商品</span>
+</div>
+
+{% if items %}
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+        {% for item in items %}
+            <div class="col">{% include "_item_card.html" %}</div>
+        {% endfor %}
+    </div>
+    {% include "_pagination.html" %}
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-inbox fs-1"></i>
+        <p class="mt-2">目前還沒有商品上架。</p>
+    </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "admin/_bars.html" import hbars %}
+{% from "_macros.html" import stars %}
+
+{% block title %}統計 - 管理後台{% endblock %}
+
+{% block content %}
+{% set active = 'dashboard' %}
+{% include "admin/_nav.html" %}
+
+{# ---------- 數字卡 ---------- #}
+<div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
+    {% for label, value, sub, icon in [
+        ('成交總金額', totals.amount|price, totals.orders_completed ~ ' 筆完成訂單', 'bi-cash-coin'),
+        ('可購買商品', '{:,}'.format(totals.items_available), '共刊登 ' ~ totals.items_total ~ ' 件', 'bi-box-seam'),
+        ('進行中訂單', totals.orders_active, '待確認＋待面交', 'bi-hourglass-split'),
+        ('會員', totals.users_active, totals.users_banned ~ ' 個停權', 'bi-people'),
+    ] %}
+        <div class="col">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted"><i class="bi {{ icon }}"></i> {{ label }}</div>
+                    <div class="fs-3 fw-bold">{{ value }}</div>
+                    <div class="small text-muted">{{ sub }}</div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% if totals.reports_pending %}
+    <div class="alert alert-warning d-flex align-items-center">
+        <i class="bi bi-flag me-2"></i> 有 {{ totals.reports_pending }} 筆檢舉待處理。
+        <a href="{{ url_for('admin.reports') }}" class="alert-link ms-2">前往處理</a>
+    </div>
+{% endif %}
+
+<div class="row g-4">
+    {# ---------- 分類成交量 ---------- #}
+    <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">各分類成交筆數</h2>
+                <p class="small text-muted">GROUP BY 分類；滑鼠移到長條上看數字</p>
+                {{ hbars(by_category, 'name', 'sold', ' 筆', '各分類成交筆數') }}
+                <table class="table table-sm small mt-3 mb-0">
+                    <thead><tr><th>分類</th><th class="text-end">成交</th><th class="text-end">金額</th><th class="text-end">平均單價</th></tr></thead>
+                    <tbody>
+                        {% for r in by_category %}
+                            <tr><td>{{ r.name }}</td><td class="text-end">{{ r.sold }}</td>
+                                <td class="text-end">{{ r.amount|int|price }}</td>
+                                <td class="text-end">{{ r.avg_price|int|price if r.avg_price is not none else '—' }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# ---------- 每月成交 ---------- #}
+    <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">每月成交筆數</h2>
+                <p class="small text-muted">累計欄用視窗函數 SUM() OVER (ORDER BY 月份)</p>
+                {% if by_month %}
+                    {{ hbars(by_month, 'month', 'n', ' 筆', '每月成交筆數') }}
+                    <table class="table table-sm small mt-3 mb-0">
+                        <thead><tr><th>月份</th><th class="text-end">成交</th><th class="text-end">金額</th><th class="text-end">累計成交</th></tr></thead>
+                        <tbody>
+                            {% for r in by_month %}
+                                <tr><td>{{ r.month }}</td><td class="text-end">{{ r.n }}</td>
+                                    <td class="text-end">{{ r.amount|int|price }}</td>
+                                    <td class="text-end">{{ r.running_total|int }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p class="text-muted">還沒有成交紀錄。</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ---------- 熱門商品 ---------- #}
+    <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">各分類熱門商品（收藏數前 3 名）</h2>
+                <p class="small text-muted">視窗函數 ROW_NUMBER() OVER (PARTITION BY 分類 ORDER BY 收藏數 DESC)；同收藏數時較新的在前</p>
+                {% if hot_items %}
+                    <table class="table table-sm small mb-0">
+                        <thead><tr><th>分類</th><th>名次</th><th>商品</th><th class="text-end">收藏</th></tr></thead>
+                        <tbody>
+                            {% for r in hot_items %}
+                                <tr>
+                                    <td>{{ r.category_name }}</td>
+                                    <td>#{{ r.rk }}</td>
+                                    <td class="text-truncate" style="max-width: 14rem">
+                                        <a href="{{ url_for('items.detail', item_id=r.item_id) }}">{{ r.title }}</a></td>
+                                    <td class="text-end"><i class="bi bi-heart-fill text-danger"></i> {{ r.favorite_count }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p class="text-muted">還沒有被收藏的商品。</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ---------- 成交王 ---------- #}
+    <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">成交筆數排行（賣家）</h2>
+                <p class="small text-muted">視窗函數 RANK()：同分同名次，下一名跳號</p>
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>名次</th><th>賣家</th><th class="text-end">成交</th><th class="text-end">信用</th></tr></thead>
+                    <tbody>
+                        {% for r in top_sellers %}
+                            <tr>
+                                <td>#{{ r.rk }}</td>
+                                <td><a href="{{ url_for('users.profile', user_id=r.user_id) }}">{{ r.nickname }}</a></td>
+                                <td class="text-end">{{ r.sold }}</td>
+                                <td class="text-end">{% if r.rating_count %}{{ '%.2f'|format(r.rating_avg) }}{% else %}—{% endif %}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="4" class="text-muted">還沒有成交紀錄。</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# ---------- 校區 ---------- #}
+    <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">各校區可購買商品數</h2>
+                {{ hbars(by_campus, 'name', 'n', ' 件', '各校區可購買商品數') }}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

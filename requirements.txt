@@ -1,0 +1,7 @@
+Flask>=3.0
+PyMySQL>=1.1
+cryptography>=42      # PyMySQL 連 MySQL 8 預設驗證方式 caching_sha2_password 需要
+python-dotenv>=1.0
+Faker>=25
+requests>=2.32        # 爬蟲：連到書店網站抓網頁
+beautifulsoup4>=4.12  # 爬蟲：解析抓回來的 HTML

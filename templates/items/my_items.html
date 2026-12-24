@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}我的商品 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h1 class="h4 mb-0">我的商品</h1>
+    <a href="{{ url_for('items.create') }}" class="btn btn-warning fw-bold"><i class="bi bi-plus-lg"></i> 刊登商品</a>
+</div>
+
+{# 狀態分頁標籤 #}
+<ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">
+    <li class="nav-item">
+        <a class="nav-link text-nowrap {{ 'active' if not current }}" href="{{ url_for('items.my_items') }}">
+            全部 <span class="badge text-bg-light border">{{ total }}</span>
+        </a>
+    </li>
+    {% for code, (color, label) in status_badges.items() %}
+        <li class="nav-item">
+            <a class="nav-link text-nowrap {{ 'active' if current == code }}"
+               href="{{ url_for('items.my_items', status=code) }}">
+                {{ label }} <span class="badge text-bg-light border">{{ counts.get(code, 0) }}</span>
+            </a>
+        </li>
+    {% endfor %}
+</ul>
+
+{% if items %}
+    <div class="list-group">
+        {% for item in items %}
+            {% set color, label = status_badges[item.status] %}
+            <div class="list-group-item d-flex align-items-center gap-3 py-3">
+                {% if item.cover_path %}
+                    <img src="{{ url_for('static', filename=item.cover_path) }}" alt="" class="rounded my-item-thumb">
+                {% else %}
+                    <div class="rounded my-item-thumb item-cover-empty fs-4"><i class="bi bi-image"></i></div>
+                {% endif %}
+
+                <div class="flex-grow-1 min-w-0">
+                    <a href="{{ url_for('items.detail', item_id=item.item_id) }}"
+                       class="fw-bold text-reset text-decoration-none d-block text-truncate">{{ item.title }}</a>
+                    <div class="small text-muted">
+                        <span class="text-danger fw-bold">{{ item.price|price }}</span>
+                        · {{ item.created_at.strftime('%Y/%m/%d') }} 刊登
+                        · <i class="bi bi-heart"></i> {{ item.favorite_count }}
+                    </div>
+                </div>
+
+                <span class="badge text-bg-{{ color }} text-nowrap">{{ label }}</span>
+
+                <div class="d-flex flex-column flex-sm-row gap-1">
+                    {% if item.status == 'available' %}
+                        <a href="{{ url_for('items.edit', item_id=item.item_id) }}" class="btn btn-sm btn-outline-primary text-nowrap">
+                            <i class="bi bi-pencil-square"></i> 編輯
+                        </a>
+                        {% set extra_class = 'text-nowrap w-100' %}
+                        {% include "items/_remove_button.html" %}
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-box-seam fs-1"></i>
+        <p class="mt-2">
+            {% if current %}沒有「{{ status_badges[current][1] }}」的商品。{% else %}你還沒有刊登任何商品。{% endif %}
+        </p>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% include "items/_remove_confirm.html" %}{% endblock %}

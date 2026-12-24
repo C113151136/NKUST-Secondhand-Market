@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}會員 - 管理後台{% endblock %}
+
+{% block content %}
+{% set active = 'users' %}
+{% include "admin/_nav.html" %}
+
+<form class="row g-2 mb-3" method="get">
+    <div class="col-sm-6 col-md-5">
+        <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="搜尋信箱或暱稱" maxlength="50" aria-label="搜尋信箱或暱稱">
+    </div>
+    <div class="col-auto">
+        <select name="status" class="form-select" aria-label="帳號狀態">
+            <option value="">全部狀態</option>
+            <option value="active" {{ 'selected' if status == 'active' }}>正常</option>
+            <option value="banned" {{ 'selected' if status == 'banned' }}>停權</option>
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> 查詢</button></div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover align-middle small">
+        <thead>
+            <tr><th>#</th><th>暱稱</th><th>信箱</th><th class="text-end">信用</th><th class="text-end">販售中</th>
+                <th class="text-end">被檢舉</th><th>狀態</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for u in rows %}
+                <tr class="{{ 'table-secondary' if u.status == 'banned' }}">
+                    <td>{{ u.user_id }}</td>
+                    <td><a href="{{ url_for('users.profile', user_id=u.user_id) }}">{{ u.nickname }}</a>
+                        {% if u.role == 'admin' %}<span class="badge text-bg-danger">管理員</span>{% endif %}</td>
+                    <td>{{ u.email }}</td>
+                    <td class="text-end">{% if u.rating_count %}{{ '%.2f'|format(u.rating_avg) }}（{{ u.rating_count }}）{% else %}—{% endif %}</td>
+                    <td class="text-end">{{ u.on_sale }}</td>
+                    <td class="text-end">{{ u.reported or '' }}</td>
+                    <td>{% if u.status == 'banned' %}<span class="badge text-bg-dark">停權</span>{% else %}<span class="badge text-bg-success">正常</span>{% endif %}</td>
+                    <td class="text-end">
+                        {% if u.role != 'admin' %}
+                            {% set act = 'unban' if u.status == 'banned' else 'ban' %}
+                            <form method="post" action="{{ url_for('admin.' ~ act, user_id=u.user_id) }}" class="confirm-form"
+                                  data-confirm="{{ ('確定解除「' ~ u.nickname ~ '」的停權？') if act == 'unban' else ('確定停權「' ~ u.nickname ~ '」？該會員會被登出、商品隱藏、進行中的訂單取消。') }}">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                <button type="submit" class="btn btn-sm {{ 'btn-outline-success' if act == 'unban' else 'btn-outline-danger' }}">
+                                    {{ '解除停權' if act == 'unban' else '停權' }}
+                                </button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="8" class="text-center text-muted py-4">找不到符合的會員。</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if rows|length == limit %}<p class="small text-muted">只顯示前 {{ limit }} 筆，請用搜尋縮小範圍。</p>{% endif %}
+{% endblock %}
+
+{% block scripts %}{% include "_confirm_forms.html" %}{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}我的收藏 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-baseline justify-content-between mb-3">
+    <h1 class="h4 mb-0">我的收藏</h1>
+    <span class="text-muted small">共 {{ items|length }} 件 · 收藏的商品降價時會通知你</span>
+</div>
+
+{% if items %}
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+        {% for item in items %}
+            <div class="col position-relative {{ 'order-inactive' if item.status != 'available' }}">
+                {% if item.status != 'available' %}
+                    {% set badge = status_badges[item.status] %}
+                    <span class="badge text-bg-{{ badge[0] }} position-absolute top-0 start-0 m-3 z-3">{{ badge[1] }}</span>
+                {% endif %}
+                {% include "_item_card.html" %}
+                {# 取消收藏：z-3 讓按鈕蓋在 stretched-link 之上 #}
+                <form method="post" action="{{ url_for('items.toggle_favorite', item_id=item.item_id) }}"
+                      class="position-absolute top-0 end-0 m-3 z-3">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="next" value="{{ url_for('items.my_favorites') }}">
+                    <button type="submit" class="btn btn-sm btn-light rounded-circle shadow-sm" title="取消收藏" aria-label="取消收藏">
+                        <i class="bi bi-heart-fill text-danger"></i>
+                    </button>
+                </form>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-heart fs-1"></i>
+        <p class="mt-2">還沒有收藏任何商品。在商品頁按「收藏」，降價時會通知你。</p>
+        <a href="{{ url_for('items.index') }}" class="btn btn-outline-primary">去逛逛</a>
+    </div>
+{% endif %}
+{% endblock %}

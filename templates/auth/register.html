@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}註冊 - 高科大二手市集{% endblock %}
+
+{% macro field(name, label, type="text", value="", help=None, attrs="") %}
+    <div class="mb-3">
+        <label for="{{ name }}" class="form-label">{{ label }}</label>
+        <input type="{{ type }}" class="form-control {{ 'is-invalid' if errors.get(name) }}"
+               id="{{ name }}" name="{{ name }}" value="{{ value }}" {{ attrs|safe }}>
+        {% if errors.get(name) %}
+            <div class="invalid-feedback">{{ errors[name] }}</div>
+        {% elif help %}
+            <div class="form-text">{{ help }}</div>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-4 text-center">註冊會員</h1>
+                <form method="post" novalidate>
+                    {{ csrf_field() }}
+                    {{ field("email", "學校信箱", "email", form.email,
+                             help="只接受 @nkust.edu.tw 信箱，例如 c113151139@nkust.edu.tw",
+                             attrs='required maxlength="100" autocomplete="email"') }}
+                    {{ field("nickname", "暱稱", "text", form.nickname,
+                             help="其他同學會看到的名字，最多 30 字",
+                             attrs='required maxlength="30"') }}
+                    {{ field("password", "密碼", "password",
+                             help="至少 8 個字元",
+                             attrs='required minlength="8" maxlength="128" autocomplete="new-password"') }}
+                    {{ field("password2", "確認密碼", "password",
+                             attrs='required autocomplete="new-password"') }}
+                    <button type="submit" class="btn btn-primary w-100">註冊</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

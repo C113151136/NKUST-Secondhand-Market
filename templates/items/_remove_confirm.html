@@ -1,0 +1,10 @@
+<script>
+// 下架前跳出確認視窗
+document.querySelectorAll(".remove-form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+        if (!confirm(`確定要下架「${form.dataset.title}」嗎？\n下架後其他人將看不到這件商品。`)) {
+            e.preventDefault();
+        }
+    });
+});
+</script>
