@@ -1,0 +1,122 @@
+[
+  {
+    "isbn": "9786264018906",
+    "title": "微積分",
+    "author": "楊壬孝、蔡天鉞、張毓麟、李善文、蔡 杰、蕭育玲",
+    "publisher": "全華圖書",
+    "publish_date": "2026-09-03",
+    "list_price": 700,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626401890.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/015898880"
+  },
+  {
+    "isbn": "9789867696359",
+    "title": "計算機概論",
+    "author": "J. Glenn Brookshear、Dennis Brylow-著",
+    "publisher": "滄海",
+    "publish_date": "2020-08-01",
+    "list_price": 760,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/986/986769635.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/007962805"
+  },
+  {
+    "isbn": "9789866637247",
+    "title": "資料庫系統：設計、實作與管理",
+    "author": "PETER ROB, CARLOS CORONEL",
+    "publisher": "新加坡商聖智學習亞洲私人有限公",
+    "publish_date": "2009-01-01",
+    "list_price": 680,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/986/986663724.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/000749885"
+  },
+  {
+    "isbn": "9786267395486",
+    "title": "經濟學",
+    "author": "朱敬一、林全、林常青、陳思寬、黃朝熙、蔡文禎、蘇建榮",
+    "publisher": "華泰",
+    "publish_date": "2025-05-19",
+    "list_price": 880,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626739548.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/014427308"
+  },
+  {
+    "isbn": "9789869155472",
+    "title": "多益高分特訓",
+    "author": "徐碧霞-編著",
+    "publisher": "國際溝通出版社",
+    "publish_date": "2018-01-01",
+    "list_price": 500,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/986/986915547.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/006706459"
+  },
+  {
+    "isbn": "9786267554432",
+    "title": "會計學",
+    "author": "蔡彥卿、劉啟群、陳坤志、周庭楷",
+    "publisher": "東華書局",
+    "publish_date": "2026-06-17",
+    "list_price": 760,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626755443.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/015586665"
+  },
+  {
+    "isbn": "9786263921818",
+    "title": "輕鬆學Python程式設計",
+    "author": "余建政",
+    "publisher": "新文京開發出版",
+    "publish_date": "2026-01-01",
+    "list_price": 680,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626392181.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/015144318"
+  },
+  {
+    "isbn": "9786264011426",
+    "title": "統計學",
+    "author": "林素菁",
+    "publisher": "全華圖書",
+    "publish_date": "2025-08-14",
+    "list_price": 600,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626401142.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/014875622"
+  },
+  {
+    "isbn": "9789862487273",
+    "title": "日檢N3聽解總合對策",
+    "author": "今泉江利子",
+    "publisher": "EZ叢書館（日月文化）",
+    "publish_date": "2018-06-06",
+    "list_price": 320,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/986/986248727.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/006779775"
+  },
+  {
+    "isbn": "9786269882427",
+    "title": "離散數學",
+    "author": "顏重功",
+    "publisher": "高立",
+    "publish_date": "2024-09-01",
+    "list_price": 750,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626988242.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/013912324"
+  },
+  {
+    "isbn": "9786269646838",
+    "title": "行銷管理",
+    "author": "楊景傅、徐世同",
+    "publisher": "華泰",
+    "publish_date": "2023-02-02",
+    "list_price": 880,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/626/626964683.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/011520583"
+  },
+  {
+    "isbn": "9789863457268",
+    "title": "電子學（含電子學概要）",
+    "author": "鄧茗-編",
+    "publisher": "大碩",
+    "publish_date": "2020-07-29",
+    "list_price": 700,
+    "cover_url": "https://cdnec.sanmin.com.tw/product_images/986/986345726.jpg",
+    "source_url": "https://www.sanmin.com.tw/product/index/007793512"
+  }
+]

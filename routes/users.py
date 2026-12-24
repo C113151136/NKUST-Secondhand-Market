@@ -46,7 +46,8 @@ def profile(user_id):
 
     items = query(
         """SELECT item_id, title, price, item_condition, campus_name, created_at,
-                  seller_nickname, seller_rating, seller_rating_count, cover_path, favorite_count
+                  seller_nickname, seller_rating, seller_rating_count, cover_path, favorite_count,
+                  book_isbn, book_list_price
              FROM v_item_card
             WHERE seller_id = %s AND status = 'available'
             ORDER BY created_at DESC, item_id DESC

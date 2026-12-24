@@ -6,6 +6,39 @@
     <h1 class="fw-bold">校園二手，好物流轉</h1>
     <p class="lead mb-0">只限高科大學生，五大校區面交，安心買賣。</p>
 </div>
+
+{# ---------- 教科書專區精選：最多人在賣的書（只有文字，不放外部圖片，沒有網路也能顯示）---------- #}
+{% if hot_books %}
+<section class="mb-4" id="hotBooks">
+    <div class="d-flex align-items-baseline justify-content-between mb-2">
+        <h2 class="h5 mb-0"><i class="bi bi-book"></i> 教科書專區 <span class="text-muted small fw-normal">同一本書，比價再買</span></h2>
+        <a href="{{ url_for('books.index') }}" class="small text-nowrap">看全部 <i class="bi bi-chevron-right"></i></a>
+    </div>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-2 g-md-3">
+        {% for book in hot_books %}
+            {% set d = book_discount(book.min_price, book.list_price, book.isbn) %}
+            {# 手機版只顯示前兩本，免得把「最新上架」擠到太下面 #}
+            <div class="col{{ ' d-none d-md-block' if loop.index > 2 }}">
+                <div class="card h-100 shadow-sm book-tile">
+                    <div class="card-body p-3">
+                        <a href="{{ url_for('books.detail', book_id=book.book_id) }}"
+                           class="stretched-link text-reset text-decoration-none fw-bold d-block text-truncate">{{ book.title }}</a>
+                        <div class="mt-1">
+                            <span class="small text-muted">二手最低</span>
+                            <span class="fw-bold text-danger">{{ book.min_price|price }}</span>
+                            {% if d %}<span class="badge text-bg-danger">{{ d.label }}</span>{% endif %}
+                        </div>
+                        <div class="small text-muted d-flex justify-content-between">
+                            <span>{% if book.list_price %}定價 {{ book.list_price|price }}{% endif %}</span>
+                            <span><i class="bi bi-people"></i> {{ book.on_sale }} 人在賣</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 {% endif %}
 
 <div class="d-flex align-items-baseline justify-content-between mb-3">

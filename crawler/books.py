@@ -17,9 +17,11 @@
 單獨測試（不需要啟動網站）：
     .venv\\Scripts\\python -m crawler.books 9789861371955
 """
+import html as html_lib
 import json
 import re
 import sys
+import time
 import unicodedata
 from datetime import date
 
@@ -31,6 +33,8 @@ SEARCH_URL = BASE_URL + "/search/index/"
 PRODUCT_URL = BASE_URL + "/product/index/{}"
 TIMEOUT = (5, 10)       # (連線, 讀取) 最多等幾秒
 MAX_CANDIDATES = 3      # 一次查詢最多打開幾個搜尋結果
+RETRIES = 1             # 逾時或連線中斷時再試幾次
+RETRY_DELAY_SECONDS = 1
 
 # 對應 book 表的欄位長度
 TITLE_MAX, AUTHOR_MAX, PUBLISHER_MAX, URL_MAX = 200, 200, 100, 500
@@ -107,7 +111,8 @@ def _names(value):
     items = value if isinstance(value, list) else [value]
     names = [item.get("name") if isinstance(item, dict) else str(item) for item in items]
     names = [name.strip() for name in names if name and name.strip()]
-    return "、".join(names) or None
+    # 書店的資料有時寫成「甲 、 乙」，把頓號兩邊多餘的空白拿掉
+    return re.sub(r"\s*、\s*", "、", "、".join(names)) or None
 
 
 def _parse_date(text):
@@ -119,7 +124,8 @@ def _parse_date(text):
 
 
 def _clip(text, max_length):
-    text = re.sub(r"\s+", " ", text or "").strip()
+    """整理文字欄位：把 &amp; 這類 HTML 寫法還原、連續空白縮成一個、截到欄位長度。"""
+    text = re.sub(r"\s+", " ", html_lib.unescape(text or "")).strip()
     return text[:max_length] or None
 
 
@@ -159,13 +165,21 @@ def parse_product_page(html, url):
 # 連線抓取
 # ---------------------------------------------------------
 def _get(session, url, params=None):
-    try:
-        response = session.get(url, params=params, timeout=TIMEOUT)
-        response.raise_for_status()
-    except requests.RequestException as e:
-        raise BookLookupError(f"連不上書店網站（{type(e).__name__}）") from e
-    response.encoding = "utf-8"   # 三民的頁面是 UTF-8
-    return response.text
+    """抓一個網頁。逾時或連線中斷這種暫時性的問題會重試一次；
+    書店明確回覆錯誤（例如 403、404、500）就不重試，直接當作失敗。"""
+    for attempt in range(1 + RETRIES):
+        try:
+            response = session.get(url, params=params, timeout=TIMEOUT)
+            response.raise_for_status()
+        except (requests.Timeout, requests.ConnectionError) as e:
+            if attempt == RETRIES:
+                raise BookLookupError(f"連不上書店網站（{type(e).__name__}）") from e
+            time.sleep(RETRY_DELAY_SECONDS)
+        except requests.RequestException as e:
+            raise BookLookupError(f"連不上書店網站（{type(e).__name__}）") from e
+        else:
+            response.encoding = "utf-8"   # 三民的頁面是 UTF-8
+            return response.text
 
 
 def fetch_book(isbn, session=None):

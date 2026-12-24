@@ -34,11 +34,15 @@
     line-height: 1.2;
 }
 
-.item-card {
+.item-card,
+.book-card,
+.book-tile {
     transition: transform .15s, box-shadow .15s;
 }
 
-.item-card:hover {
+.item-card:hover,
+.book-card:hover,
+.book-tile:hover {
     transform: translateY(-2px);
     box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .12) !important;
 }
@@ -64,6 +68,39 @@
 .hero {
     background: linear-gradient(135deg, var(--brand-light), #ffffff);
     border: 1px solid #d6e6f2;
+}
+
+/* 教科書專區：書的封面。圖片蓋在書本圖示上面，圖片載入失敗被移除時就露出圖示 */
+.book-cover {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #f1f3f5;
+    color: #adb5bd;
+    font-size: 2.5rem;
+    overflow: hidden;
+}
+
+.book-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background-color: #fff;
+}
+
+.book-info th {
+    width: 5rem;
+}
+
+/* 刊登表單：ISBN 查到的書籍預覽 */
+.isbn-preview .book-cover {
+    width: 72px;
+    flex-shrink: 0;
+    font-size: 1.5rem;
 }
 
 /* 刊登表單的圖片預覽 */

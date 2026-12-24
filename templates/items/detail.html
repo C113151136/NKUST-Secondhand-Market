@@ -67,7 +67,14 @@
         {% set badge = status_badges[item.status] %}
         <span class="badge text-bg-{{ badge[0] }} mb-2">{{ badge[1] }}</span>
         <h1 class="h3 fw-bold">{{ item.title }}</h1>
-        <div class="display-6 fw-bold text-danger mb-3">{{ item.price|price }}</div>
+        {% set d = book_discount(item.price, item.book_list_price, item.book_isbn) if item.book_id else none %}
+        <div class="display-6 fw-bold text-danger {{ 'mb-1' if d else 'mb-3' }}">{{ item.price|price }}</div>
+        {% if d %}
+            <div class="mb-3" id="bookDiscount">
+                <span class="badge text-bg-danger fs-6">{{ d.label }}</span>
+                <span class="text-muted">定價 <s>{{ item.book_list_price|price }}</s>，比新書省 {{ d.saved|price }}</span>
+            </div>
+        {% endif %}
 
         <table class="table table-sm mb-3">
             <tbody>
@@ -188,6 +195,38 @@
     <h2 class="h5">商品說明</h2>
     <div class="border rounded p-3 item-description">{{ item.description }}</div>
 </div>
+
+{# ---------- 書籍資料（賣家刊登時輸入 ISBN，由系統到網路書店查回來的）---------- #}
+{% if item.book_id %}
+    <div class="mt-4" id="bookInfo">
+        <h2 class="h5"><i class="bi bi-book"></i> 書籍資料</h2>
+        <div class="border rounded p-3">
+            <table class="table table-sm table-borderless book-info mb-2">
+                <tbody>
+                    <tr><th class="text-muted fw-normal">書名</th><td>{{ item.book_title }}</td></tr>
+                    {% if item.book_author %}<tr><th class="text-muted fw-normal">作者</th><td>{{ item.book_author }}</td></tr>{% endif %}
+                    {% if item.book_publisher %}<tr><th class="text-muted fw-normal">出版社</th><td>{{ item.book_publisher }}</td></tr>{% endif %}
+                    {% if item.book_publish_date %}<tr><th class="text-muted fw-normal">出版日</th><td>{{ item.book_publish_date.strftime('%Y/%m/%d') }}</td></tr>{% endif %}
+                    <tr><th class="text-muted fw-normal">ISBN</th><td>{{ item.book_isbn }}</td></tr>
+                    {% if item.book_list_price %}
+                        <tr>
+                            <th class="text-muted fw-normal">{{ '定價' if is_local_book(item.book_isbn) else '進口價' }}</th>
+                            <td>{{ item.book_list_price|price }}</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+            <a class="btn btn-outline-primary btn-sm" href="{{ url_for('books.detail', book_id=item.book_id) }}">
+                <i class="bi bi-bar-chart"></i>
+                {% if other_offers and other_offers.n %}
+                    還有 {{ other_offers.n }} 個人在賣這本書，最低 {{ other_offers.min_price|price }}，去比價
+                {% else %}
+                    看這本書的行情與成交紀錄
+                {% endif %}
+            </a>
+        </div>
+    </div>
+{% endif %}
 
 {# ---------- 管理員：下架商品 ---------- #}
 {% if g.user and g.user.role == 'admin' and not is_owner and item.status != 'removed' %}

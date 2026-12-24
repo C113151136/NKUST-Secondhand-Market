@@ -23,12 +23,14 @@ def create_app():
     from routes.users import bp as users_bp
     from routes.messages import bp as messages_bp
     from routes.admin import bp as admin_bp
+    from routes.books import bp as books_bp
     app.register_blueprint(auth_bp)
     app.register_blueprint(items_bp)
     app.register_blueprint(orders_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(messages_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(books_bp)   # 教科書專區
 
     @app.errorhandler(400)
     def bad_request(e):

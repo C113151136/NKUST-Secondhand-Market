@@ -3,6 +3,7 @@
 用法：.venv\\Scripts\\python sql\\init_db.py --seed   （重建資料庫並灌資料）
       .venv\\Scripts\\python sql\\seed.py             （只灌資料，資料庫需是剛建好的空庫）
       .venv\\Scripts\\python sql\\seed.py --images-only（不動其他資料，只幫「還沒有圖片」的範例商品補上封面）
+      .venv\\Scripts\\python sql\\seed.py --link-books （不動其他資料，只把舊版的範例書換成真實的書並連到 book 表）
 
 測試帳號（密碼都是 password123）：
     管理員   admin@nkust.edu.tw
@@ -12,6 +13,7 @@
 灌資料時每件商品各複製一份到 static/uploads/，檔名用隨機字串，跟使用者上傳的圖片一樣。
 每件各自一份檔案，是因為編輯商品刪圖時會刪掉實體檔案，共用同一個檔案會互相影響。
 """
+import json
 import os
 import random
 import secrets
@@ -37,14 +39,32 @@ ITEM_COUNT = 150
 CONDITIONS = ["new", "like_new", "good", "fair", "poor"]
 CAMPUSES = ["建工", "燕巢", "第一", "楠梓", "旗津"]
 
+SQL_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# 書籍類的範例商品用真實存在的書：資料是爬蟲從網路書店抓回來、存在 seed_books.json 的
+# （產生方式見 fetch_seed_books.py；灌資料時只讀這個檔，不連網路）。
+with open(os.path.join(SQL_DIR, "seed_books.json"), encoding="utf-8") as _f:
+    SEED_BOOKS = json.load(_f)
+
+# 每本書的 (二手價下限, 上限, 封面照片)，順序對應 seed_books.json；上限都低於該書的定價
+BOOK_SETTINGS = [
+    (200, 600, "book-stack"), (150, 450, "book-shelf-white"), (250, 650, "book-spines"),
+    (200, 500, "book-shelf-color"), (100, 300, "book-workbooks"), (200, 500, "book-old-textbook"),
+    (200, 480, "book-shelf-white"), (180, 520, "book-old-textbook"), (100, 280, "book-workbooks"),
+    (200, 500, "book-stack"), (150, 450, "book-shelf-color"), (250, 600, "book-spines"),
+]
+assert len(SEED_BOOKS) == len(BOOK_SETTINGS), "seed_books.json 的書數要和 BOOK_SETTINGS 一樣多"
+
+# 12/24 以前的版本，書籍類用的是這些自己取的名稱（順序對應上面的書）；
+# --link-books 會把舊資料庫裡這些名稱的範例商品換成真實的書。
+OLD_BOOK_TITLES = [
+    "微積分 第十版", "計算機概論", "資料庫系統原理", "經濟學原理", "多益 990 分攻略", "會計學（上）",
+    "Python 程式設計入門", "統計學", "日文檢定 N3 題庫", "離散數學", "行銷管理", "電子學（含習題解答）",
+]
+
 # 分類 → [(商品名稱, 價格下限, 價格上限)]
 CATALOG = {
-    "書籍": [
-        ("微積分 第十版", 200, 600), ("計算機概論", 150, 450), ("資料庫系統原理", 250, 650),
-        ("經濟學原理", 200, 500), ("多益 990 分攻略", 100, 300), ("會計學（上）", 200, 500),
-        ("Python 程式設計入門", 200, 480), ("統計學", 180, 520), ("日文檢定 N3 題庫", 100, 280),
-        ("離散數學", 200, 500), ("行銷管理", 150, 450), ("電子學（含習題解答）", 250, 600),
-    ],
+    "書籍": [(book["title"], low, high) for book, (low, high, _) in zip(SEED_BOOKS, BOOK_SETTINGS)],
     "3C 電子": [
         ("iPad 第九代 64G", 5000, 9000), ("羅技無線滑鼠", 150, 500), ("藍牙耳機", 300, 1500),
         ("行動電源 10000mAh", 200, 500), ("機械鍵盤 青軸", 600, 1800), ("24 吋螢幕", 1500, 3500),
@@ -68,15 +88,10 @@ CATALOG = {
     ],
 }
 
-# 商品名稱 → sql/seed_images/ 裡的封面照片（書籍類共用 6 張書本照片）
-SEED_IMAGE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_images")
+# 商品名稱 → sql/seed_images/ 裡的封面照片（書籍類共用 6 張書本照片，對照寫在 BOOK_SETTINGS）
+SEED_IMAGE_DIR = os.path.join(SQL_DIR, "seed_images")
 SEED_IMAGES = {
-    "微積分 第十版": "book-stack", "離散數學": "book-stack",
-    "計算機概論": "book-shelf-white", "Python 程式設計入門": "book-shelf-white",
-    "資料庫系統原理": "book-spines", "電子學（含習題解答）": "book-spines",
-    "經濟學原理": "book-shelf-color", "行銷管理": "book-shelf-color",
-    "多益 990 分攻略": "book-workbooks", "日文檢定 N3 題庫": "book-workbooks",
-    "會計學（上）": "book-old-textbook", "統計學": "book-old-textbook",
+    **{book["title"]: photo for book, (_, _, photo) in zip(SEED_BOOKS, BOOK_SETTINGS)},
     "iPad 第九代 64G": "ipad", "羅技無線滑鼠": "mouse", "藍牙耳機": "earbuds",
     "行動電源 10000mAh": "power-bank", "機械鍵盤 青軸": "keyboard", "24 吋螢幕": "monitor",
     "工程計算機 fx-991": "calculator", "隨身碟 64G": "usb-drive", "Switch 主機": "switch",
@@ -105,6 +120,24 @@ def attach_seed_image(cur, item_id, title):
     cur.execute("INSERT INTO item_image (item_id, file_path, sort_order) VALUES (%s, %s, 0)",
                 (item_id, f"uploads/{filename}"))
     return True
+
+
+def insert_seed_books(cur):
+    """把 seed_books.json 的書寫進 book 表（已經有的 ISBN 不重複新增），回傳 {書名: book_id}。"""
+    book_ids = {}
+    for book in SEED_BOOKS:
+        cur.execute("SELECT book_id FROM book WHERE isbn = %s", (book["isbn"],))
+        row = cur.fetchone()
+        if row is None:
+            cur.execute(
+                """INSERT INTO book (isbn, title, author, publisher, publish_date,
+                                     list_price, cover_url, source_url)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (book["isbn"], book["title"], book["author"], book["publisher"], book["publish_date"],
+                 book["list_price"], book["cover_url"], book["source_url"]),
+            )
+        book_ids[book["title"]] = row[0] if row else cur.lastrowid
+    return book_ids
 
 
 CONDITION_TEXT = {
@@ -160,6 +193,9 @@ def main():
     cur.execute("UPDATE users SET status = 'banned' WHERE user_id = %s", (member_ids[-1],))
     active_members = member_ids[:-1]
 
+    # ---------- 書籍資料（爬蟲抓回來的，見 seed_books.json）----------
+    book_ids = insert_seed_books(cur)   # 書名 → book_id
+
     # ---------- 商品 ----------
     items = []  # (item_id, seller_id, price, campus_name, created_at)
     for _ in range(ITEM_COUNT):
@@ -176,10 +212,11 @@ def main():
             f"{random.choice(['不議價，謝謝', '小議可', '誠可議', '急售，便宜賣'])}。"
         )
         cur.execute(
-            """INSERT INTO item (seller_id, category_id, campus_id, title, description,
+            """INSERT INTO item (seller_id, category_id, campus_id, book_id, title, description,
                                  price, item_condition, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-            (seller, category_ids[category], campus_ids[campus], name, description,
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            # book_ids.get：書籍類的商品連到那本書，其他分類是 None
+            (seller, category_ids[category], campus_ids[campus], book_ids.get(name), name, description,
              price, condition, created),
         )
         items.append((cur.lastrowid, seller, price, campus, created))
@@ -339,8 +376,41 @@ def add_images_only():
     print(f"✓ 已幫 {added} 件範例商品加上封面照片")
 
 
+def link_books_only():
+    """不重建資料庫：把舊版的範例書（「微積分 第十版」這類自己取的名稱）換成真實的書，並連到 book 表。
+
+    只處理「書籍分類、名稱和舊範例完全相同、而且還沒連到書」的商品；
+    只改名稱、說明裡的書名和 book_id，價格、狀態、訂單、圖片都不動。重複執行不會重複改。
+    """
+    conn = pymysql.connect(
+        host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
+        password=Config.DB_PASSWORD, database=Config.DB_NAME, charset="utf8mb4",
+    )
+    cur = conn.cursor()
+    changed = 0
+    try:
+        cur.execute("SELECT category_id FROM category WHERE name = '書籍'")
+        book_category = cur.fetchone()[0]
+        book_ids = insert_seed_books(cur)
+        for old_title, book in zip(OLD_BOOK_TITLES, SEED_BOOKS):
+            cur.execute(
+                """UPDATE item
+                      SET title = %s, description = REPLACE(description, %s, %s), book_id = %s
+                    WHERE category_id = %s AND title = %s AND book_id IS NULL""",
+                (book["title"], old_title, book["title"], book_ids[book["title"]],
+                 book_category, old_title),
+            )
+            changed += cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    print(f"✓ book 表已有 {len(SEED_BOOKS)} 本範例書；{changed} 件範例商品已換成真實的書並連上")
+
+
 if __name__ == "__main__":
     if "--images-only" in sys.argv:
         add_images_only()
+    elif "--link-books" in sys.argv:
+        link_books_only()
     else:
         main()

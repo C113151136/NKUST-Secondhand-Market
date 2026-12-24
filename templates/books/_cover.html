@@ -1,0 +1,9 @@
+{# 書的封面（書店的圖片網址）。沒有網路或圖片失效時，img 會自己移除，露出底下的書本圖示。
+   傳入 book（需要 cover_url、title）。referrerpolicy：不把我們的網址告訴書店的圖片伺服器。 #}
+<div class="book-cover rounded">
+    <i class="bi bi-book" aria-hidden="true"></i>
+    {% if book.cover_url %}
+        <img src="{{ book.cover_url }}" alt="{{ book.title }} 的封面" loading="lazy"
+             referrerpolicy="no-referrer" onerror="this.remove()">
+    {% endif %}
+</div>

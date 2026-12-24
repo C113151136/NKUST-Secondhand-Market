@@ -21,8 +21,14 @@
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="mainNav">
-            <form class="d-flex mx-lg-4 my-2 my-lg-0 flex-grow-1" role="search" action="{{ url_for('items.search') }}" method="get">
-                <input class="form-control" type="search" name="q" placeholder="搜尋商品，例如：微積分、電風扇"
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <a class="nav-link text-white text-nowrap {{ 'active fw-bold' if request.blueprint == 'books' }}"
+                       href="{{ url_for('books.index') }}"><i class="bi bi-book"></i> 教科書專區</a>
+                </li>
+            </ul>
+            <form class="d-flex mx-lg-3 my-2 my-lg-0 flex-grow-1" role="search" action="{{ url_for('items.search') }}" method="get">
+                <input class="form-control" type="search" name="q" placeholder="搜尋商品或 ISBN，例如：微積分、電風扇"
                        aria-label="搜尋商品" maxlength="50"
                        value="{{ q if request.endpoint == 'items.search' }}">
                 <button class="btn btn-light ms-2 text-nowrap" type="submit"><i class="bi bi-search"></i></button>

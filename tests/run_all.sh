@@ -2,7 +2,7 @@
 # 用法：bash run_all.sh <專案根目錄(Windows 路徑)>
 S="$(dirname "$0")"; R="$1"; P="$R/.venv/Scripts/python.exe"
 total=0; passed=0
-for t in register login index detail create csrf upload edit remove search order my_orders procs cancel_confirm review profile favorite messages admin book; do
+for t in register login index detail create csrf upload edit remove search order my_orders procs cancel_confirm review profile favorite messages admin book textbook; do
   line=$(PYTHONIOENCODING=utf-8 "$P" "$S/test_$t.py" "$R" 2>&1 | tee "$S/last_$t.log" | grep -E "通過$|Traceback" | tail -1)
   printf "%-16s %s\n" "$t" "$line"
   if [[ $line =~ ([0-9]+)/([0-9]+) ]]; then passed=$((passed+BASH_REMATCH[1])); total=$((total+BASH_REMATCH[2])); fi

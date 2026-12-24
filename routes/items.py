@@ -5,7 +5,9 @@ import re
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request,
                    url_for)
 
+import books as book_store
 import uploads
+from crawler.books import normalize_isbn
 from db import get_db, query
 from routes.auth import is_safe_next, login_required
 from routes.orders import notify
@@ -13,7 +15,9 @@ from routes.orders import notify
 bp = Blueprint("items", __name__)
 
 PER_PAGE = 20
+HOT_BOOKS_LIMIT = 4            # 首頁「教科書專區」精選顯示幾本
 TITLE_MAX_LENGTH = 100        # 對應 item.title VARCHAR(100)
+ISBN_INPUT_MAX_LENGTH = 20    # 13 碼加上連字號、空白的寬裕長度
 DESCRIPTION_MAX_LENGTH = 2000
 PRICE_MAX = 1_000_000
 
@@ -74,14 +78,30 @@ def index():
 
     items = query(
         """SELECT item_id, title, price, item_condition, campus_name, created_at,
-                  seller_nickname, seller_rating, seller_rating_count, cover_path, favorite_count
+                  seller_nickname, seller_rating, seller_rating_count, cover_path, favorite_count,
+                  book_isbn, book_list_price
              FROM v_item_card
             WHERE status = %s AND seller_status = 'active'   -- 停權者的商品不顯示
             ORDER BY created_at DESC, item_id DESC
             LIMIT %s OFFSET %s""",
         ("available", PER_PAGE, (page - 1) * PER_PAGE),
     )
-    return render_template("index.html", items=items, total=total, page=page, pages=pages)
+    # 第一頁才顯示「教科書專區」精選：最多人在賣的 4 本書
+    hot_books = []
+    if page == 1:
+        hot_books = query(
+            """SELECT b.book_id, b.isbn, b.title, b.list_price,
+                      COUNT(*) AS on_sale, MIN(i.price) AS min_price
+                 FROM book b
+                 JOIN item  i ON i.book_id = b.book_id AND i.status = 'available'
+                 JOIN users u ON u.user_id = i.seller_id AND u.status = 'active'
+                GROUP BY b.book_id
+                ORDER BY on_sale DESC, MAX(i.created_at) DESC, b.book_id
+                LIMIT %s""",
+            (HOT_BOOKS_LIMIT,),
+        )
+    return render_template("index.html", items=items, total=total, page=page, pages=pages,
+                           hot_books=hot_books)
 
 
 @bp.route("/items/<int:item_id>")
@@ -92,11 +112,15 @@ def detail(item_id):
                   c.category_id, c.name AS category_name, cp.name AS campus_name,
                   u.nickname AS seller_nickname, u.rating_avg AS seller_rating,
                   u.rating_count AS seller_rating_count, u.created_at AS seller_since,
-                  u.status AS seller_status
+                  u.status AS seller_status,
+                  b.book_id, b.isbn AS book_isbn, b.title AS book_title, b.author AS book_author,
+                  b.publisher AS book_publisher, b.publish_date AS book_publish_date,
+                  b.list_price AS book_list_price
              FROM item i
              JOIN category c  ON c.category_id = i.category_id
              JOIN campus   cp ON cp.campus_id  = i.campus_id
              JOIN users    u  ON u.user_id     = i.seller_id
+             LEFT JOIN book b ON b.book_id     = i.book_id
             WHERE i.item_id = %s""",
         (item_id,),
         one=True,
@@ -141,6 +165,17 @@ def detail(item_id):
     is_favorited = bool(g.user and query(
         "SELECT 1 FROM favorite WHERE user_id = %s AND item_id = %s", (g.user["user_id"], item_id), one=True))
 
+    # 是書的話：同一本書還有幾個人在賣、最低多少（不含這件商品）
+    other_offers = None
+    if item["book_id"]:
+        other_offers = query(
+            """SELECT COUNT(*) AS n, MIN(i.price) AS min_price
+                 FROM item i JOIN users u ON u.user_id = i.seller_id
+                WHERE i.book_id = %s AND i.item_id <> %s
+                  AND i.status = 'available' AND u.status = 'active'""",
+            (item["book_id"], item_id), one=True,
+        )
+
     return render_template(
         "items/detail.html",
         is_favorited=is_favorited,
@@ -150,6 +185,7 @@ def detail(item_id):
         seller_sold=seller_sold,
         is_owner=is_owner,
         my_order=my_order,
+        other_offers=other_offers,
     )
 
 
@@ -174,6 +210,7 @@ def validate_item_form(form, options):
         "item_condition": form.get("item_condition", ""),
         "category_id": form.get("category_id", ""),
         "campus_id": form.get("campus_id", ""),
+        "isbn": form.get("isbn", "").strip()[:ISBN_INPUT_MAX_LENGTH],   # 選填；由 resolve_book 檢查
     }
     errors = {}
 
@@ -207,14 +244,50 @@ def validate_item_form(form, options):
     return data, errors
 
 
+def resolve_book(data, errors, options):
+    """依表單填的 ISBN 決定這件商品連到哪本書：設定 data["book_id"]，並回傳那本書（給表單預覽用）。
+
+    - 沒填 ISBN → 不連任何書。
+    - 資料庫已有這本書 → 直接用，不連網路。
+    - 資料庫沒有 → 表單其他欄位都沒問題時才到書店查（爬蟲），查到會存進 book 表。
+      查不到或連不上時回報錯誤；使用者可以清空 ISBN 欄位，改成自己填書名刊登。
+    """
+    data["book_id"] = None
+    if not data["isbn"]:
+        return None
+
+    isbn = normalize_isbn(data["isbn"])
+    if isbn is None:
+        errors["isbn"] = "ISBN 格式不對：要 10 或 13 碼數字，請對照書背的條碼。"
+        return None
+    data["isbn"] = isbn
+
+    book_category = next((str(c["category_id"]) for c in options["categories"] if c["name"] == "書籍"), None)
+    if book_category and "category_id" not in errors and data["category_id"] != book_category:
+        errors["isbn"] = "有填 ISBN 時，分類請選「書籍」。"
+
+    book = book_store.find_by_isbn(isbn)
+    if book is None and not errors:
+        book, status = book_store.get_or_fetch(isbn)
+        if status == book_store.NOT_FOUND:
+            errors["isbn"] = "書店查不到這個 ISBN。請確認號碼，或清空這一欄，自己填書名刊登。"
+        elif status == book_store.ERROR:
+            errors["isbn"] = "目前連不上書店網站。請稍後再試，或清空這一欄，自己填書名刊登。"
+    if book:
+        data["book_id"] = book["book_id"]
+    return book
+
+
 @bp.route("/items/new", methods=["GET", "POST"])
 @login_required
 def create():
     options = load_form_options()
-    data, errors = {}, {}
+    # 從教科書專區按「我也有這本要賣」過來時，網址會帶 ?isbn=…，表單載入後自動帶入書籍資料
+    data, errors, book = {"isbn": request.args.get("isbn", "").strip()[:ISBN_INPUT_MAX_LENGTH]}, {}, None
 
     if request.method == "POST":
         data, errors = validate_item_form(request.form, options)
+        book = resolve_book(data, errors, options)
         files = uploads.selected_files(request.files)
         image_types, image_error = uploads.validate_images(files, required=True)
         if image_error:
@@ -225,7 +298,8 @@ def create():
             flash("商品已刊登！", "success")
             return redirect(url_for("items.detail", item_id=item_id))
 
-    return render_template("items/form.html", data=data, errors=errors, **options)
+    return render_template("items/form.html", data=data, errors=errors, book=book,
+                           autofill_isbn=request.method == "GET" and bool(data.get("isbn")), **options)
 
 
 def create_item_with_images(data, files, image_types):
@@ -236,10 +310,10 @@ def create_item_with_images(data, files, image_types):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO item (seller_id, category_id, campus_id, title, description,
+                """INSERT INTO item (seller_id, category_id, campus_id, book_id, title, description,
                                      price, item_condition)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                (g.user["user_id"], data["category_id"], data["campus_id"], data["title"],
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (g.user["user_id"], data["category_id"], data["campus_id"], data["book_id"], data["title"],
                  data["description"], data["price"], data["item_condition"]),
             )
             item_id = cur.lastrowid
@@ -266,9 +340,10 @@ class ItemNotEditable(Exception):
 def load_own_item(item_id):
     """讀取商品並確認是自己的：不存在 → 404，不是賣家本人 → 403。"""
     item = query(
-        """SELECT item_id, seller_id, title, description, price, item_condition,
-                  category_id, campus_id, status
-             FROM item WHERE item_id = %s""",
+        """SELECT i.item_id, i.seller_id, i.title, i.description, i.price, i.item_condition,
+                  i.category_id, i.campus_id, i.status, i.book_id, b.isbn
+             FROM item i LEFT JOIN book b ON b.book_id = i.book_id
+            WHERE i.item_id = %s""",
         (item_id,),
         one=True,
     )
@@ -292,11 +367,13 @@ def edit(item_id):
         "SELECT image_id, file_path FROM item_image WHERE item_id = %s ORDER BY sort_order, image_id",
         (item_id,),
     )
-    data, errors = dict(item), {}
+    data, errors = dict(item, isbn=item["isbn"] or ""), {}
+    book = book_store.find_by_isbn(item["isbn"]) if item["isbn"] else None
     delete_ids, cover_id = set(), images[0]["image_id"] if images else None
 
     if request.method == "POST":
         data, errors = validate_item_form(request.form, options)
+        book = resolve_book(data, errors, options)
         existing_ids = [img["image_id"] for img in images]
         # 只接受「這件商品自己的」圖片編號，避免有人改表單去刪別人的圖
         delete_ids = {int(x) for x in request.form.getlist("delete_images")
@@ -329,8 +406,8 @@ def edit(item_id):
             flash("商品已更新！", "success")
             return redirect(url_for("items.detail", item_id=item_id))
 
-    return render_template("items/form.html", data=data, errors=errors, mode="edit",
-                           item_id=item_id, images=images, delete_ids=delete_ids,
+    return render_template("items/form.html", data=data, errors=errors, mode="edit", book=book,
+                           autofill_isbn=False, item_id=item_id, images=images, delete_ids=delete_ids,
                            cover_id=cover_id, **options)
 
 
@@ -355,10 +432,10 @@ def update_item_with_images(item_id, data, kept_order, delete_ids, files, image_
             cur.execute(
                 """UPDATE item
                       SET title = %s, description = %s, price = %s, item_condition = %s,
-                          category_id = %s, campus_id = %s
+                          category_id = %s, campus_id = %s, book_id = %s
                     WHERE item_id = %s""",
                 (data["title"], data["description"], data["price"], data["item_condition"],
-                 data["category_id"], data["campus_id"], item_id),
+                 data["category_id"], data["campus_id"], data["book_id"], item_id),
             )
 
             old_paths = []
@@ -489,6 +566,13 @@ def search():
     args = request.args
     q = args.get("q", "").strip()[:KEYWORD_MAX_LENGTH]
 
+    # 搜尋框輸入的是 ISBN，而且資料庫有這本書 → 直接到那本書的比價頁
+    searched_isbn = normalize_isbn(q) if q else None
+    if searched_isbn:
+        book = book_store.find_by_isbn(searched_isbn)
+        if book:
+            return redirect(url_for("books.detail", book_id=book["book_id"]))
+
     # ---- 讀取並檢查篩選條件（不合法的值直接忽略）----
     category_ids = {str(c["category_id"]) for c in options["categories"]}
     campus_ids = {str(c["campus_id"]) for c in options["campuses"]}
@@ -550,7 +634,7 @@ def search():
     items = query(
         f"""SELECT v.item_id, v.title, v.price, v.item_condition, v.campus_name, v.created_at,
                    v.seller_nickname, v.seller_rating, v.seller_rating_count, v.cover_path,
-                   v.favorite_count, {score_sql} AS score
+                   v.favorite_count, v.book_isbn, v.book_list_price, {score_sql} AS score
             {from_where}
             ORDER BY {order_by}
             LIMIT %s OFFSET %s""",
@@ -604,7 +688,7 @@ def my_favorites():
     items = query(
         """SELECT v.item_id, v.title, v.price, v.item_condition, v.campus_name, v.created_at, v.status,
                   v.seller_nickname, v.seller_rating, v.seller_rating_count, v.cover_path, v.favorite_count,
-                  f.created_at AS favorited_at
+                  v.book_isbn, v.book_list_price, f.created_at AS favorited_at
              FROM favorite f
              JOIN v_item_card v ON v.item_id = f.item_id
              JOIN users u ON u.user_id = v.seller_id

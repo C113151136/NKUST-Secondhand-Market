@@ -24,6 +24,52 @@
         <form method="post" enctype="multipart/form-data" novalidate class="card shadow-sm">
             {{ csrf_field() }}
             <div class="card-body p-4">
+                {# ---------- 賣書：輸入 ISBN，由系統到網路書店查書名、作者、定價 ---------- #}
+                <div class="mb-4 p-3 rounded border bg-light" id="isbnBox"
+                     data-lookup-url="{{ url_for('books.lookup') }}" data-autofill="{{ 1 if autofill_isbn else 0 }}">
+                    <label for="isbn" class="form-label fw-bold mb-1">
+                        <i class="bi bi-upc-scan"></i> 賣書嗎？輸入 ISBN 自動帶入書名與定價
+                        <span class="text-muted fw-normal small">（選填，不是書請跳過）</span>
+                    </label>
+                    <div class="input-group has-validation">
+                        <input type="text" inputmode="numeric" class="form-control {{ invalid('isbn') }}" id="isbn"
+                               name="isbn" value="{{ data.isbn }}" maxlength="20" autocomplete="off"
+                               placeholder="書背條碼下方的 13 碼數字，例如 9789861371955">
+                        <button type="button" class="btn btn-primary" id="isbnLookup">
+                            <i class="bi bi-cloud-download"></i> 帶入書籍資料
+                        </button>
+                        {{ error('isbn') }}
+                    </div>
+                    <div class="form-text" id="isbnMessage" role="status"></div>
+
+                    {# 查到的書：伺服器已經知道是哪本書時（編輯、或表單有錯重新顯示）直接填好，其餘由下方的 JavaScript 填 #}
+                    <div class="isbn-preview d-flex gap-3 mt-3 {{ 'd-none' if not book }}" id="isbnPreview"
+                         data-list-price="{{ book.list_price if book and book.list_price else '' }}"
+                         data-local="{{ 1 if book and is_local_book(book.isbn) else 0 }}">
+                        <div class="book-cover rounded" id="isbnCover">
+                            <i class="bi bi-book" aria-hidden="true"></i>
+                            {% if book and book.cover_url %}
+                                <img src="{{ book.cover_url }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">
+                            {% endif %}
+                        </div>
+                        <div class="min-w-0">
+                            <div class="fw-bold" id="isbnTitle">{{ book.title if book }}</div>
+                            <div class="small text-muted" id="isbnMeta">
+                                {%- if book -%}
+                                    {{ [book.author, book.publisher, book.publish_date.strftime('%Y/%m') if book.publish_date]|select|join(' · ') }}
+                                {%- endif -%}
+                            </div>
+                            <div class="small" id="isbnPrice">
+                                {%- if book and book.list_price -%}
+                                    {{ '定價' if is_local_book(book.isbn) else '進口價' }} {{ book.list_price|price }}
+                                {%- endif -%}
+                            </div>
+                            <div class="small text-muted" id="isbnMarket"></div>
+                            <div class="small fw-bold" id="isbnHint"></div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="mb-3">
                     <label for="title" class="form-label">商品名稱</label>
                     <input type="text" class="form-control {{ invalid('title') }}" id="title" name="title"
@@ -62,7 +108,7 @@
                                 name="category_id" required>
                             <option value="">請選擇</option>
                             {% for c in categories %}
-                                <option value="{{ c.category_id }}"
+                                <option value="{{ c.category_id }}" {{ 'data-book' if c.name == '書籍' }}
                                         {{ 'selected' if data.category_id|string == c.category_id|string }}>{{ c.name }}</option>
                             {% endfor %}
                         </select>
@@ -197,6 +243,136 @@
             input.focus();
         }
     });
+})();
+
+// ISBN 帶入書籍資料：問伺服器（伺服器先查資料庫，沒有才到網路書店抓），把結果填進表單
+(function () {
+    const box = document.getElementById("isbnBox");
+    const isbn = document.getElementById("isbn");
+    const button = document.getElementById("isbnLookup");
+    const message = document.getElementById("isbnMessage");
+    const preview = document.getElementById("isbnPreview");
+    const hint = document.getElementById("isbnHint");
+    const title = document.getElementById("title");
+    const price = document.getElementById("price");
+    const description = document.getElementById("description");
+    const category = document.getElementById("category_id");
+    const money = n => "$" + Number(n).toLocaleString("en-US");
+
+    function say(text, kind) {
+        message.textContent = text;
+        message.className = "form-text" + (kind ? " text-" + kind : "");
+    }
+
+    // 輸入售價時，提示這個價格相當於定價的幾折（只有台灣出版、有定價的書才算，規則同伺服器的 books.discount）
+    function updateHint() {
+        const listPrice = Number(preview.dataset.listPrice);
+        const mine = /^[0-9]+$/.test(price.value.trim()) ? Number(price.value.trim()) : null;
+        hint.textContent = "";
+        if (preview.classList.contains("d-none") || !listPrice || preview.dataset.local !== "1" || !mine) return;
+        if (mine >= listPrice) {
+            hint.textContent = `你的售價不低於新書定價 ${money(listPrice)}，可能不容易賣出。`;
+            hint.className = "small fw-bold text-warning-emphasis";
+            return;
+        }
+        const percent = Math.round(mine * 100 / listPrice);
+        if (percent >= 100) return;
+        const label = percent < 10 ? (Math.max(percent, 1) / 10).toFixed(1)
+                    : percent % 10 === 0 ? String(percent / 10) : String(percent);
+        hint.textContent = `你的售價是定價的 ${label} 折，買家可以省 ${money(listPrice - mine)}。`;
+        hint.className = "small fw-bold text-success";
+    }
+
+    function show(data) {
+        const book = data.book;
+        document.getElementById("isbnTitle").textContent = book.title;
+        document.getElementById("isbnMeta").textContent =
+            [book.author, book.publisher, book.publish_date].filter(Boolean).join(" · ");
+        document.getElementById("isbnPrice").textContent =
+            book.list_price ? `${book.is_local ? "定價" : "進口價"} ${money(book.list_price)}` : "";
+        document.getElementById("isbnMarket").textContent = data.market.on_sale
+            ? `站上已有 ${data.market.on_sale} 個人在賣這本書，最低 ${money(data.market.min_price)}。`
+            : "站上還沒有人賣這本書。";
+
+        // 封面：先清掉舊圖，再放新圖；抓不到圖時 img 自己移除，露出書本圖示
+        const cover = document.getElementById("isbnCover");
+        cover.querySelectorAll("img").forEach(img => img.remove());
+        if (book.cover_url) {
+            const img = document.createElement("img");
+            img.alt = "";
+            img.referrerPolicy = "no-referrer";
+            img.addEventListener("error", () => img.remove());
+            img.src = book.cover_url;
+            cover.append(img);
+        }
+
+        preview.dataset.listPrice = book.list_price || "";
+        preview.dataset.local = book.is_local ? "1" : "0";
+        preview.classList.remove("d-none");
+
+        // 幫忙填表單：只填「還是空的」欄位，不蓋掉使用者已經打的內容
+        isbn.value = book.isbn;
+        if (!title.value.trim()) title.value = book.title.slice(0, title.maxLength);
+        const bookOption = category.querySelector("option[data-book]");
+        if (bookOption) category.value = bookOption.value;
+        if (!description.value.trim()) {
+            const lines = [];
+            if (book.author) lines.push(`作者：${book.author}`);
+            if (book.publisher) lines.push(`出版社：${book.publisher}` + (book.publish_date ? `（${book.publish_date} 出版）` : ""));
+            lines.push(`ISBN：${book.isbn}`, "", "書況：");
+            description.value = lines.join("\n");
+        }
+        updateHint();
+    }
+
+    async function lookup() {
+        const value = isbn.value.trim();
+        if (!value) { say("請先輸入 ISBN。", "danger"); isbn.focus(); return; }
+        isbn.classList.remove("is-invalid");
+        button.disabled = true;
+        const original = button.innerHTML;
+        button.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 查詢中…';
+        say("正在查詢書籍資料，第一次查這本書需要幾秒鐘…");
+        try {
+            const res = await fetch(box.dataset.lookupUrl + "?isbn=" + encodeURIComponent(value),
+                                    { headers: { "Accept": "application/json" } });
+            const type = res.headers.get("content-type") || "";
+            if (!type.includes("application/json")) {      // 例如登入過期被導到登入頁
+                say("查詢失敗，請重新整理頁面後再試。", "danger");
+                return;
+            }
+            const data = await res.json();
+            if (!data.ok) {
+                preview.classList.add("d-none");
+                say(data.message, "danger");
+                return;
+            }
+            show(data);
+            say(data.status === "fetched" ? "已從網路書店查到這本書，並存進資料庫。"
+                                          : "資料庫已經有這本書，直接帶入。", "success");
+        } catch (err) {
+            say("查詢失敗，請確認網路連線後再試；也可以自己填寫書名刊登。", "danger");
+        } finally {
+            button.disabled = false;
+            button.innerHTML = original;
+        }
+    }
+
+    button.addEventListener("click", lookup);
+    // 在 ISBN 欄按 Enter 是查書，不是送出整張表單
+    isbn.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); lookup(); }
+    });
+    // ISBN 改了，原本的預覽就不對了：先收起來，等重新查詢
+    isbn.addEventListener("input", function () {
+        preview.classList.add("d-none");
+        say("");
+        updateHint();
+    });
+    price.addEventListener("input", updateHint);
+
+    updateHint();
+    if (box.dataset.autofill === "1") lookup();   // 從教科書專區按「我也有這本要賣」過來
 })();
 </script>
 {% endblock %}

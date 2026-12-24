@@ -20,6 +20,33 @@ NOT_FOUND = "not_found"    # 書店查不到這本書
 ERROR = "error"            # 連不上書店，或頁面格式改變
 
 
+def is_local_isbn(isbn):
+    """是不是台灣出版的書。ISBN 的第 4–6 碼是出版地區：957、986、626 都是台灣。"""
+    return bool(isbn) and isbn[3:6] in ("957", "986", "626")
+
+
+def discount(price, list_price, isbn):
+    """二手價相當於定價的幾折。
+
+    回傳 {"label": "43 折", "saved": 省下的金額}；下列情況回傳 None（畫面上就不顯示折數）：
+      - 沒有定價、二手價不低於定價、或是免費贈送（0 元沒有「幾折」可言）
+      - 進口書：書店標的是含運費、匯率的進口價（一本原文精裝書可能標到一萬多元），
+        拿來算折數沒有意義，所以只有台灣出版的書才算。
+    """
+    if not list_price or not price or price >= list_price or not is_local_isbn(isbn):
+        return None
+    percent = round(price * 100 / list_price)       # 43 → 定價的 43%
+    if percent >= 100:
+        return None
+    if percent < 10:
+        label = f"{max(percent, 1) / 10:.1f} 折"     # 5% → 0.5 折
+    elif percent % 10 == 0:
+        label = f"{percent // 10} 折"                # 50% → 5 折
+    else:
+        label = f"{percent} 折"                      # 43% → 43 折
+    return {"label": label, "saved": list_price - price}
+
+
 def find_by_isbn(isbn):
     """只查資料庫，不連網路。isbn 要是整理過的 13 碼。"""
     return query(f"SELECT {BOOK_COLUMNS} FROM book WHERE isbn = %s", (isbn,), one=True)

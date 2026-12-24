@@ -3,7 +3,9 @@
 國立高雄科技大學「網路資料庫程式設計」期末專題：只限本校學生使用的校園二手交易網站。
 
 - 技術：Python 3 + Flask（Blueprint）、Jinja2 + Bootstrap 5、MySQL 8（PyMySQL，SQL 全部手寫，不用 ORM）
-- Bootstrap 5.3.3 與 Bootstrap Icons 1.11.3 放在 `static/vendor/`（MIT 授權，附 LICENSE），不連外部 CDN，沒有網路也能完整使用
+- 爬蟲：`requests` + `BeautifulSoup`，用 ISBN 到網路書店抓書籍資料（見下方「特色：教科書專區」）
+- Bootstrap 5.3.3 與 Bootstrap Icons 1.11.3 放在 `static/vendor/`（MIT 授權，附 LICENSE），不連外部 CDN，沒有網路也能使用
+  （只有教科書專區的書籍封面是書店的圖片，沒有網路時改顯示圖示）
 - 組員：陳瀅屹（組長）、林奕丞、顏良哲
 
 ## 安裝與啟動
@@ -18,6 +20,7 @@
    之後每次啟動都是對 `run.bat` 按兩下；資料庫已經有資料就保留，不會重建。
 
 150 件範例商品都會附上封面照片，照片來自 Wikimedia Commons，來源與授權見 [sql/seed_images/CREDITS.md](sql/seed_images/CREDITS.md)。
+書籍類的範例商品是 12 本真實存在的書，書名、作者、定價由爬蟲抓回來後存在 `sql/seed_books.json`，建立資料庫時不需要網路。
 
 | 指令 | 作用 |
 |---|---|
@@ -33,6 +36,9 @@
 
 - 重建資料庫與測試資料：`.venv\Scripts\python sql\init_db.py --seed`
 - 只替現有資料庫裡沒有圖的範例商品補照片、不動其他資料：`.venv\Scripts\python sql\seed.py --images-only`
+- 舊的資料庫（還沒有 `book` 表）不想重建時，補上新的表與欄位、不動現有資料：`.venv\Scripts\python sql\upgrade.py`，
+  再執行 `.venv\Scripts\python sql\seed.py --link-books` 把舊的範例書換成真實的書
+- 單獨測試爬蟲：`.venv\Scripts\python -m crawler.books 9789861371955`
 - 只啟動網站：`.venv\Scripts\python app.py`
 
 ## 測試帳號（密碼都是 `password123`）
@@ -50,6 +56,24 @@
 | 基本 | 註冊（限 @nkust.edu.tw）、登入、登出；刊登／編輯／下架商品（1–5 張圖）；首頁；關鍵字搜尋（全文檢索）與分類、校區、狀況、價格篩選及排序；商品詳細頁；我的商品；下單（防止重複售出）→ 賣家接受／拒絕 → 取消 → 雙方確認面交完成；我的訂單；交易後互評與信用分數；個人頁、帳號設定（改暱稱、改密碼） |
 | 進階 | 收藏與收藏清單；站內訊息（即時收發、記錄面交約定）；通知（導覽列未讀數）；檢舉；管理後台（處理檢舉、下架商品、停權／解除停權） |
 | 加分 | 收藏商品降價通知；統計儀表板 |
+| 特色 | 教科書專區：刊登時輸入 ISBN 自動帶入書籍資料（爬蟲）；二手價是定價的幾折；同一本書的比價頁與成交行情 |
+
+## 特色：教科書專區
+
+一般的二手平台只有賣家自己打的標題，同一本課本每個人寫法不同，買家很難比價。這裡把「書」獨立成一筆資料：
+
+1. **刊登時輸入 ISBN**（書背條碼的 13 碼），按「帶入書籍資料」，系統到網路書店查出書名、作者、出版社、出版日、定價、封面，自動填進表單。
+2. **商品卡與商品頁**顯示「定價 $700 → 二手 $430（61 折）」，一眼看出划不划算。
+3. **比價頁**（`/books/編號`）列出同一本書所有在賣的商品，由便宜到貴，標出最低價，並統計過去的成交價。
+4. **教科書專區**（`/books/`）列出現在有人在賣的書，可依最多人在賣、最新、最低價、折扣最多排序；搜尋框輸入 ISBN 會直接到比價頁。
+
+爬蟲的做法（`crawler/books.py`）：
+
+- 資料來源是三民網路書店：先抓 ISBN 搜尋結果頁，用 BeautifulSoup 找出商品編號，再抓商品頁，讀頁面內嵌的書籍資料與定價文字。
+- 抓過的書存在資料庫的 `book` 表，同一本書只會連出去一次；之後書店網站連不上也不影響已經抓過的書。
+- 只在使用者查 ISBN 時才抓；每人每分鐘最多 10 次新的查詢；逾時只重試一次；使用預設的 User-Agent，不偽裝成瀏覽器。該站的 `robots.txt` 允許搜尋頁與商品頁。
+- 封面只存圖片網址、不下載；商品頁與商品卡用的是賣家自己拍的照片。
+- 進口書在書店標的是含運費的進口價，不適合拿來算折數，所以只有台灣出版的書（ISBN 978-957、978-986、978-626 開頭）才顯示折數。
 
 ## 使用到的資料庫技術
 
@@ -58,10 +82,12 @@
 | 交易控制、`SELECT … FOR UPDATE` | 下單鎖定商品，兩人同時下單只有一人成功；接受／拒絕／取消／確認鎖定訂單 | `sql/procedures.sql`、`routes/orders.py` |
 | 預存程序 | `sp_place_order`（下單）、`sp_confirm_order`（雙方確認完成） | `sql/procedures.sql` |
 | 觸發程序 | 新增評價 → 更新信用分數；訂單完成 → 商品已售出；拒絕／取消 → 商品重新開放；降價 → 通知收藏者 | `sql/triggers.sql` |
-| 檢視表 | `v_item_card`：商品＋封面＋賣家信用分數＋收藏數（首頁、搜尋、收藏、統計共用） | `sql/views.sql` |
+| 檢視表 | `v_item_card`：商品＋封面＋賣家信用分數＋收藏數＋書的定價（首頁、搜尋、收藏、統計共用；用 `LEFT JOIN` 連到 `book`，不是書的商品也保留） | `sql/views.sql` |
+| 把爬蟲結果存進資料表 | `book` 表以 ISBN 為 `UNIQUE`，查過的書不再重抓；`INSERT IGNORE` 處理兩人同時查同一本新書；`item.book_id` 外鍵連到書 | `sql/schema.sql`、`books.py` |
 | 索引 | `FULLTEXT … WITH PARSER ngram`（中文搜尋）、`(status, category_id, created_at)` 複合索引 | `sql/schema.sql` |
 | CHECK 約束 | 價格 ≥ 0、評分 1–5、各種狀態代碼 | `sql/schema.sql` |
 | GROUP BY 與視窗函數 | 分類成交量、每月成交累計 `SUM() OVER`、各分類熱門商品 `ROW_NUMBER() OVER (PARTITION BY …)`、賣家排行 `RANK()`、同商品被檢舉次數 `COUNT() OVER` | `routes/admin.py` |
+| GROUP BY 與視窗函數（教科書專區） | 每本書有幾人在賣、最低價、最近上架（`COUNT`、`MIN`、`MAX`）；比價頁用 `RANK() OVER (ORDER BY price)` 標出最低價；成交價的平均、最低、最高 | `routes/books.py` |
 
 ## Demo 小技巧：兩個瀏覽器同時下單
 
@@ -77,10 +103,13 @@ config.py           設定（讀取 .env）
 db.py               資料庫連線與查詢輔助函式
 csrf.py             CSRF 防護
 uploads.py          圖片上傳檢查與存檔
-routes/             auth、items、orders、users、messages、admin
+books.py            書籍資料：先查資料庫，沒有才呼叫爬蟲；折數的計算規則
+crawler/            爬蟲：books.py 用 ISBN 到網路書店抓書籍資料
+routes/             auth、items、orders、users、messages、admin、books（教科書專區）
 templates/          Jinja2 模板
 static/             CSS、上傳的圖片（uploads/）、Bootstrap 檔案（vendor/）
-sql/                schema、procedures、triggers、views、init_db.py、seed.py
+sql/                schema、procedures、triggers、views、init_db.py、seed.py、upgrade.py（不清資料的升級）
+sql/seed_books.json 範例書籍的資料（由 fetch_seed_books.py 用爬蟲產生）
 sql/seed_images/    範例商品的封面照片（38 張）與 CREDITS.md
 run.bat             一鍵啟動（呼叫 setup_and_run.py）
 setup_and_run.py    檢查環境、安裝缺少的套件、建立設定檔與資料庫，然後啟動網站

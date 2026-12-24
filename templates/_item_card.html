@@ -15,6 +15,14 @@
                class="stretched-link text-reset text-decoration-none">{{ item.title }}</a>
         </h2>
         <div class="fs-5 fw-bold text-danger mb-1">{{ item.price|price }}</div>
+        {#- 書籍：有查到定價時，顯示二手價是定價的幾折（規則見 books.discount） -#}
+        {% set d = book_discount(item.price, item.book_list_price, item.book_isbn) if item.book_list_price else none %}
+        {% if d %}
+            <div class="small mb-1 book-discount">
+                <span class="badge text-bg-danger">{{ d.label }}</span>
+                <span class="text-muted">定價 <s>{{ item.book_list_price|price }}</s></span>
+            </div>
+        {% endif %}
         <div class="small mb-2">
             <span class="badge text-bg-light border"><i class="bi bi-geo-alt"></i> {{ item.campus_name }}</span>
             <span class="badge text-bg-light border">{{ item.item_condition|condition_label }}</span>

@@ -71,6 +71,13 @@ def main():
                          ADD INDEX idx_item_book (book_id, status)"""
                 )
                 print("✓ item 新增 book_id 欄位（外鍵指向 book）")
+
+            # 檢視表每次都重建：views.sql 用的是 CREATE OR REPLACE VIEW，重複執行沒有副作用
+            with open(os.path.join(SQL_DIR, "views.sql"), encoding="utf-8") as f:
+                statements = [s for s in split_statements(f.read()) if not s.upper().startswith("USE ")]
+            for stmt in statements:
+                cur.execute(stmt)
+            print(f"✓ 檢視表已更新（{len(statements)} 個）")
     finally:
         conn.close()
     print("資料庫升級完成，現有資料沒有變動。")

@@ -19,6 +19,7 @@ from crawler import books as crawler
 from db import execute, query
 
 app.config["TESTING"] = True
+crawler.RETRY_DELAY_SECONDS = 0   # 測試時重試不用等
 results = []
 
 
@@ -101,6 +102,8 @@ b = crawler.parse_product_page(product_html(image="http://example.com/a.jpg"), U
 check("封面不是 https → 不採用", b and b["cover_url"] is None)
 b = crawler.parse_product_page(product_html(name="書" * 300), URL)
 check("書名過長時截到 200 字（符合欄位長度）", b and len(b["title"]) == 200)
+b = crawler.parse_product_page(product_html(name="C &amp; C++ 程式設計", author='"O&#39;Reilly"'), URL)
+check("書名、作者裡的 &amp; 這類 HTML 寫法會還原", b and b["title"] == "C & C++ 程式設計" and b["author"] == "O'Reilly", b)
 check("ISBN 不合法的頁面 → None", crawler.parse_product_page(product_html(isbn="123"), URL) is None)
 check("頁面沒有書籍資料 → None", crawler.parse_product_page("<html><body>文具</body></html>", URL) is None)
 
@@ -124,6 +127,8 @@ class FakeSession:
     def get(self, url, params=None, timeout=None):
         self.calls.append((url, params, timeout))
         page = self.pages[url]
+        if isinstance(page, list):      # 清單：每次請求依序取下一個（模擬第一次失敗、第二次成功）
+            page = page.pop(0)
         if isinstance(page, Exception):
             raise page
         return FakeResponse(*page) if isinstance(page, tuple) else FakeResponse(page)
@@ -167,12 +172,48 @@ def raises_lookup_error(pages):
 
 
 check("連線逾時 → BookLookupError", raises_lookup_error({crawler.SEARCH_URL: requests.Timeout()}))
+
+# 暫時性的問題（逾時、連線中斷）重試一次；書店明確回覆錯誤就不重試
+s = FakeSession({crawler.SEARCH_URL: [requests.Timeout(), SEARCH_HTML],
+                 P("013311524"): [requests.ConnectionError(), product_html(isbn="9787111495482")],
+                 P("004744718"): product_html()})
+b = crawler.fetch_book("9789861371955", session=s)
+check("逾時或連線中斷後重試一次就成功", b and b["isbn"] == "9789861371955" and len(s.calls) == 5, len(s.calls))
+s = FakeSession({crawler.SEARCH_URL: [requests.Timeout(), requests.Timeout(), SEARCH_HTML]})
+try:
+    crawler.fetch_book("9789861371955", session=s)
+    gave_up = False
+except crawler.BookLookupError:
+    gave_up = True
+check("連續兩次逾時就放棄，不會一直重試", gave_up and len(s.calls) == 2, len(s.calls))
+s = FakeSession({crawler.SEARCH_URL: [("擋掉了", 403), SEARCH_HTML]})
+try:
+    crawler.fetch_book("9789861371955", session=s)
+    gave_up = False
+except crawler.BookLookupError:
+    gave_up = True
+check("書店回 403 不重試（只發 1 個請求）", gave_up and len(s.calls) == 1, len(s.calls))
 check("書店回 403／500 → BookLookupError",
       raises_lookup_error({crawler.SEARCH_URL: ("擋掉了", 403)})
       and raises_lookup_error({crawler.SEARCH_URL: SEARCH_HTML, P("013311524"): ("壞了", 500)}))
 check("商品頁都讀不出書籍資料（頁面改版）→ BookLookupError",
       raises_lookup_error({crawler.SEARCH_URL: SEARCH_HTML,
                            P("013311524"): "<html>改版了</html>", P("004744718"): "<html>改版了</html>"}))
+
+# ---------- 折數規則 ----------
+TW = "9786264018906"       # 台灣出版（978-626）
+IMPORT = "9780133970777"   # 進口書
+dc = books.discount
+check("430 元／定價 700 → 61 折，省 270", dc(430, 700, TW) == {"label": "61 折", "saved": 270}, dc(430, 700, TW))
+check("剛好整數折：350／700 → 5 折", dc(350, 700, TW)["label"] == "5 折", dc(350, 700, TW))
+check("不到一折：30／700 → 0.4 折", dc(30, 700, TW)["label"] == "0.4 折", dc(30, 700, TW))
+check("957、986 開頭也是台灣出版", dc(100, 200, "9789571177373") and dc(100, 200, "9789861371955"))
+check("二手價不低於定價 → 不顯示折數", dc(700, 700, TW) is None and dc(900, 700, TW) is None)
+check("四捨五入後是 100% → 不顯示折數", dc(699, 700, TW) is None)
+check("免費贈送（0 元）→ 不顯示折數", dc(0, 700, TW) is None)
+check("沒有定價 → 不顯示折數", dc(430, None, TW) is None and dc(430, 0, TW) is None)
+check("進口書（定價是含運費的進口價）→ 不顯示折數", dc(430, 13599, IMPORT) is None)
+check("不是書（沒有 ISBN）→ 不顯示折數", dc(430, 700, None) is None)
 
 # ---------- books.get_or_fetch：資料庫有就不連出去 ----------
 TEST_ISBN = "9789990000009"   # 檢查碼正確但不存在的 ISBN，測試完會刪掉

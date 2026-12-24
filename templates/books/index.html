@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}教科書專區 - 高科大二手市集{% endblock %}
+
+{% block content %}
+<div class="p-4 mb-4 rounded-3 hero">
+    <h1 class="h3 fw-bold"><i class="bi bi-book"></i> 教科書專區</h1>
+    <p class="mb-3">
+        同一本書有誰在賣、誰最便宜、比新書省多少，一次看清楚。<br class="d-none d-md-inline">
+        <span class="text-muted small">書名、作者、定價是賣家輸入 ISBN 後，由系統到網路書店自動查回來的。</span>
+    </p>
+    <form method="get" action="{{ url_for('books.index') }}" class="row g-2" id="bookSearchForm">
+        <div class="col-md-7">
+            <input type="search" class="form-control" name="q" value="{{ q }}" maxlength="50"
+                   placeholder="書名、作者、出版社，或直接輸入 ISBN" aria-label="搜尋教科書">
+        </div>
+        <div class="col-8 col-md-3">
+            <select class="form-select" name="sort" id="bookSort" aria-label="排序">
+                {% for code, label in sorts.items() %}
+                    <option value="{{ code }}" {{ 'selected' if sort == code }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-4 col-md-2 d-grid">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> 找書</button>
+        </div>
+    </form>
+</div>
+
+<div class="d-flex align-items-baseline justify-content-between mb-3">
+    <h2 class="h5 mb-0">{% if q %}「{{ q }}」的結果{% else %}現在有人在賣的書{% endif %}</h2>
+    <span class="text-muted small">共 {{ total }} 本</span>
+</div>
+
+{% if books %}
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+        {% for book in books %}
+            {% set d = book_discount(book.min_price, book.list_price, book.isbn) %}
+            <div class="col">
+                <div class="card h-100 shadow-sm book-card">
+                    <div class="p-2 pb-0">{% include "books/_cover.html" %}</div>
+                    <div class="card-body p-2 p-md-3 d-flex flex-column">
+                        <h3 class="h6 card-title item-title mb-1">
+                            <a href="{{ url_for('books.detail', book_id=book.book_id) }}"
+                               class="stretched-link text-reset text-decoration-none">{{ book.title }}</a>
+                        </h3>
+                        <div class="small text-muted text-truncate mb-2">
+                            {{ book.author or '作者不詳' }}{% if book.publisher %} · {{ book.publisher }}{% endif %}
+                        </div>
+                        <div class="mt-auto">
+                            <div>
+                                <span class="small text-muted">二手最低</span>
+                                <span class="fs-5 fw-bold text-danger">{{ book.min_price|price }}</span>
+                                {% if d %}<span class="badge text-bg-danger align-text-bottom">{{ d.label }}</span>{% endif %}
+                            </div>
+                            <div class="small text-muted d-flex justify-content-between">
+                                <span>
+                                    {% if book.list_price %}
+                                        {{ '定價' if is_local_book(book.isbn) else '進口價' }} {{ book.list_price|price }}
+                                    {% endif %}
+                                </span>
+                                <span class="text-nowrap"><i class="bi bi-people"></i> {{ book.on_sale }} 人在賣</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+    {% include "_pagination.html" %}
+{% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-book fs-1"></i>
+        {% if searched_isbn %}
+            <p class="mt-2 mb-1">站上還沒有人賣 ISBN {{ searched_isbn }} 這本書。</p>
+            <a class="btn btn-warning btn-sm mt-2" href="{{ url_for('items.create', isbn=searched_isbn) }}">
+                <i class="bi bi-plus-lg"></i> 我有這本書要賣
+            </a>
+        {% elif q %}
+            <p class="mt-2 mb-1">找不到符合「{{ q }}」的書。</p>
+            <p class="small">試試只打書名的一部分，或<a href="{{ url_for('books.index') }}">看全部的書</a>。</p>
+        {% else %}
+            <p class="mt-2 mb-1">目前還沒有人刊登教科書。</p>
+            <p class="small">刊登書籍時輸入 ISBN，書就會出現在這裡。</p>
+        {% endif %}
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 換排序就直接重新查詢
+document.getElementById("bookSort").addEventListener("change", function () {
+    document.getElementById("bookSearchForm").submit();
+});
+</script>
+{% endblock %}
