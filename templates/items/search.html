@@ -69,15 +69,7 @@
                 <span class="text-muted small fw-normal">共 {{ total }} 件</span>
             </h1>
             <div class="d-flex align-items-center gap-2">
-                <label for="sortSelect" class="small text-muted text-nowrap">排序</label>
-                {# 改變排序就重新送出左邊的篩選表單（保留所有條件） #}
-                <select id="sortSelect" class="form-select form-select-sm">
-                    {% for code, label in sorts.items() %}
-                        {% if code != 'relevance' or has_keyword %}
-                            <option value="{{ code }}" {{ 'selected' if sort == code }}>{{ label }}</option>
-                        {% endif %}
-                    {% endfor %}
-                </select>
+                {% include "_sort_select.html" %}
             </div>
         </div>
 
@@ -97,14 +89,4 @@
         {% endif %}
     </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-document.getElementById("sortSelect").addEventListener("change", function () {
-    const form = document.getElementById("filterForm");
-    form.elements["sort"].value = this.value;
-    form.submit();
-});
-</script>
 {% endblock %}

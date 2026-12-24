@@ -1,5 +1,5 @@
 """會員個人頁、帳號設定（修改暱稱、修改密碼）。"""
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import execute, query
@@ -104,8 +104,10 @@ def settings():
             else:
                 execute("UPDATE users SET password_hash = %s WHERE user_id = %s",
                         (generate_password_hash(new), me))
-                flash("密碼已更新，下次登入請使用新密碼。", "success")
-                return redirect(url_for("users.settings"))
+                # 登出這個瀏覽器；其他裝置的登入會因為密碼指紋不符而失效（見 auth.load_current_user）
+                session.clear()
+                flash("密碼已更新，請用新密碼重新登入。", "success")
+                return redirect(url_for("auth.login", email=g.user["email"]))
         else:
             abort(400)
     return render_template("users/settings.html", errors=errors, form=request.form,

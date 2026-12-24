@@ -6,6 +6,7 @@
 import testenv  # noqa: F401  測試一律用獨立的測試資料庫（要排在載入 app、config 之前）
 import os
 import sys
+from urllib.parse import quote
 
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pwlib import BASE, browser, login, new_page, server, shot
@@ -65,8 +66,29 @@ try:
         print(shot(pg, "book_index"))
 
         with pg.expect_navigation():        # 換排序會送出表單，要等新頁面載入
-            pg.select_option("#bookSort", "discount")
+            pg.select_option("#sortSelect", "discount")
         check("切換排序會重新查詢", "sort=discount" in pg.url, pg.url)
+
+        # 搜尋框打了 ISBN 但還沒按「找書」就換排序：只重排目前的列表，不能跳到那本書的比價頁
+        title_word, fan = quote(book["title"][:3]), quote("電風扇")
+        for path, box in ((f"/books/?q={title_word}&sort=new", "#bookSearchForm input[name=q]"),
+                          (f"/search?q={fan}&sort=price_desc", "#filterForm input[name=q]"),
+                          ("/books/", "#bookSearchForm input[name=q]"),
+                          ("/search?campus=1&page=1", "#filterForm input[name=q]")):
+            pg.goto(BASE + path)
+            new_sort = "price" if path.startswith("/books") else "price_asc"
+            pg.fill(box, book["isbn"])
+            with pg.expect_navigation():
+                pg.select_option("#sortSelect", new_sort)
+            check(f"{path} 打了 ISBN 沒送出就換排序，留在原本的列表",
+                  pg.url.startswith(BASE + path.split("?")[0] + "?") and f"sort={new_sort}" in pg.url
+                  and book["isbn"] not in pg.url and "page=" not in pg.url
+                  and all(p in pg.url for p in (f"q={title_word}", f"q={fan}", "campus=1") if p in path), pg.url)
+            pg.go_back(); pg.wait_for_load_state("networkidle")
+            check(f"{path} 按上一頁回來，選單顯示的是這一頁的排序",
+                  pg.input_value("#sortSelect") == pg.evaluate("document.querySelector('form input[name=sort]').value"),
+                  pg.input_value("#sortSelect"))
+        pg.goto(BASE + "/books/?sort=discount")
 
         pg.fill("#bookSearchForm input[name=q]", book["isbn"]); pg.press("#bookSearchForm input[name=q]", "Enter")
         pg.wait_for_load_state("networkidle")

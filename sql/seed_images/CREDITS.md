@@ -16,7 +16,6 @@
 | book-spines.jpg | Ihavebeenknowing | CC0 | https://commons.wikimedia.org/wiki/File:(Indonesia)_Buku_SMA_Kelas_10_-_Kurikulum_Merdeka.jpg |
 | book-shelf-color.jpg | Elmschrat - homepage inlingua Braunschweig | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:00-inlingua-braunschweig.JPG |
 | book-workbooks.jpg | 1st Lt. Emily Chilson | Public domain | https://commons.wikimedia.org/wiki/File:Afghan_textbooks_in_Pashto.jpg |
-| book-old-textbook.jpg | Daderot | CC0 | https://commons.wikimedia.org/wiki/File:A_Textbook_of_General_Botany_by_the_United_States_Armed_Forces_Institute_-_Fort_Devens_Museum_-_DSC07143.JPG |
 | ipad.jpg | KA KIT | Public domain | https://commons.wikimedia.org/wiki/File:Apple_Tablet.jpeg |
 | mouse.jpg | Bhullargraphic | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Acer_computer_mouse_on_paper.jpg |
 | earbuds.jpg | LWYang from USA | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:AirPods_(2).jpg |

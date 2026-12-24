@@ -122,6 +122,16 @@
     min-width: 0; /* 讓 flex 子元素裡的 text-truncate 生效 */
 }
 
+/* 個人頁：左側卡片在捲動時固定（寬度夠、左右並排時才需要；手機版是上下排列，不固定） */
+@media (min-width: 992px) {
+    .profile-card {
+        position: sticky;
+        top: 5rem;                        /* 導覽列的高度＋一點間距 */
+        max-height: calc(100vh - 6rem);   /* 視窗太矮放不下時，卡片自己可以捲動 */
+        overflow-y: auto;
+    }
+}
+
 /* 我的訂單：已結束的訂單淡一點 */
 .order-inactive {
     opacity: .65;

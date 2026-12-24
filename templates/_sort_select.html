@@ -1,0 +1,26 @@
+{# 排序選單（商品搜尋、教科書專區共用）；需要 sorts、sort。
+   換排序時沿用「網址上的條件」，只改排序並回到第 1 頁；
+   不送出搜尋表單，所以搜尋框裡打到一半、還沒按搜尋的字不會被當成搜尋條件。 #}
+<label for="sortSelect" class="small text-muted text-nowrap">排序</label>
+<select id="sortSelect" class="form-select form-select-sm">
+    {% for code, label in sorts.items() %}
+        {# 「相關度」只有用關鍵字搜尋時才有意義 #}
+        {% if code != 'relevance' or has_keyword %}
+            <option value="{{ code }}" {{ 'selected' if sort == code }}>{{ label }}</option>
+        {% endif %}
+    {% endfor %}
+</select>
+<script>
+(function () {
+    const select = document.getElementById("sortSelect");
+    const current = select.value;
+    select.addEventListener("change", function () {
+        const url = new URL(window.location.href);
+        url.searchParams.set("sort", this.value);
+        url.searchParams.delete("page");
+        window.location.href = url;
+    });
+    // 按「上一頁」回來時，瀏覽器會留著換過的選項；改回這一頁實際的排序
+    window.addEventListener("pageshow", function () { select.value = current; });
+})();
+</script>

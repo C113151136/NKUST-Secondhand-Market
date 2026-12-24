@@ -46,10 +46,14 @@ def user(email):
     return one("SELECT user_id, nickname FROM users WHERE email=%s", (email,))
 
 
-def client(email):
+def client_with(email, password):
     c = app.test_client()
-    c.post("/auth/login", data={"email": email, "password": "password123"})
+    c.post("/auth/login", data={"email": email, "password": password})
     return c
+
+
+def client(email):
+    return client_with(email, "password123")
 
 
 def order_ids(h):
@@ -150,8 +154,26 @@ try:
     h = text(ca.post("/settings", data={"form": "password", "current_password": "password123", "new_password": "newpass123", "new_password2": "newpass124"}))
     check("兩次新密碼不同 → 錯誤", "兩次輸入的新密碼不一樣" in h)
     check("以上錯誤都沒有改到密碼", one("SELECT password_hash FROM users WHERE user_id=%s", (a["user_id"],))["password_hash"] == me_a["password_hash"])
+    other = client(A)     # 同一個帳號在另一台裝置也登入著
+    check("改密碼失敗時不會登出", ca.get("/settings").status_code == 200 and other.get("/settings").status_code == 200)
+    with ca.session_transaction() as s:
+        old_session = dict(s)
+        check("session 裡沒有密碼雜湊", me_a["password_hash"] not in str(old_session) and "password_stamp" in old_session)
     r = ca.post("/settings", data={"form": "password", "current_password": "password123", "new_password": "newpass123", "new_password2": "newpass123"})
-    check("修改密碼成功", r.status_code == 302 and "密碼已更新" in text(ca.get("/settings")))
+    check("修改密碼成功 → 導向登入頁", r.status_code == 302 and "/auth/login" in r.location, r.location)
+    h = text(ca.get(r.location))
+    check("登入頁提示重新登入，並帶入信箱", "密碼已更新，請用新密碼重新登入" in h and f'value="{A}"' in h)
+    check("改密碼的瀏覽器已登出", ca.get("/settings").status_code == 302)
+    r = other.get("/settings")
+    check("其他裝置的登入也失效", r.status_code == 302 and "/auth/login" in r.location)
+    check("其他裝置看到失效原因", "登入已失效" in text(other.get("/auth/login")))
+    replay = app.test_client()
+    with replay.session_transaction() as s:
+        s.update(old_session)
+    check("拿改密碼前的 session 也不能再用", replay.get("/settings").status_code == 302)
+    check("別人的登入不受影響", client(B).get("/settings").status_code == 200)
+    ca = client_with(A, "newpass123")
+    check("用新密碼重新登入後可以正常使用", ca.get("/settings").status_code == 200)
     g1 = app.test_client(); g1.post("/auth/login", data={"email": A, "password": "newpass123"})
     g2 = app.test_client(); g2.post("/auth/login", data={"email": A, "password": "password123"})
     check("新密碼可以登入、舊密碼不行", "登出" in text(g1.get("/")) and "登出" not in text(g2.get("/")))

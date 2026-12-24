@@ -10,26 +10,25 @@
         <span class="text-muted small">書名、作者、定價是賣家輸入 ISBN 後，由系統到網路書店自動查回來的。</span>
     </p>
     <form method="get" action="{{ url_for('books.index') }}" class="row g-2" id="bookSearchForm">
-        <div class="col-md-7">
+        <input type="hidden" name="sort" value="{{ sort }}">
+        <div class="col-md-10">
             <input type="search" class="form-control" name="q" value="{{ q }}" maxlength="50"
                    placeholder="書名、作者、出版社，或直接輸入 ISBN" aria-label="搜尋教科書">
         </div>
-        <div class="col-8 col-md-3">
-            <select class="form-select" name="sort" id="bookSort" aria-label="排序">
-                {% for code, label in sorts.items() %}
-                    <option value="{{ code }}" {{ 'selected' if sort == code }}>{{ label }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="col-4 col-md-2 d-grid">
+        <div class="col-md-2 d-grid">
             <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> 找書</button>
         </div>
     </form>
 </div>
 
-<div class="d-flex align-items-baseline justify-content-between mb-3">
-    <h2 class="h5 mb-0">{% if q %}「{{ q }}」的結果{% else %}現在有人在賣的書{% endif %}</h2>
-    <span class="text-muted small">共 {{ total }} 本</span>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h2 class="h5 mb-0">
+        {% if q %}「{{ q }}」的結果{% else %}現在有人在賣的書{% endif %}
+        <span class="text-muted small fw-normal">共 {{ total }} 本</span>
+    </h2>
+    {% if books %}
+        <div class="d-flex align-items-center gap-2">{% include "_sort_select.html" %}</div>
+    {% endif %}
 </div>
 
 {% if books %}
@@ -85,13 +84,4 @@
         {% endif %}
     </div>
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-// 換排序就直接重新查詢
-document.getElementById("bookSort").addEventListener("change", function () {
-    document.getElementById("bookSearchForm").submit();
-});
-</script>
 {% endblock %}

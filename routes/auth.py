@@ -1,5 +1,7 @@
 """會員：註冊、登入、登出，以及其他模組共用的登入檢查。"""
 import functools
+import hashlib
+import hmac
 import re
 
 import pymysql
@@ -21,10 +23,17 @@ _DUMMY_HASH = generate_password_hash("dummy-password-for-timing")
 # ---------------------------------------------------------
 # 共用：目前登入的使用者、登入檢查
 # ---------------------------------------------------------
+def password_stamp(password_hash):
+    """密碼指紋：登入時存進 session，密碼一改指紋就不同，用舊密碼登入的 session 全部失效。
+    session 的內容使用者自己看得到，所以不直接放密碼雜湊，而是用 SECRET_KEY 再算一次。"""
+    key = current_app.config["SECRET_KEY"].encode()
+    return hmac.new(key, password_hash.encode(), hashlib.sha256).hexdigest()
+
+
 @bp.before_app_request
 def load_current_user():
     """每個請求開始時，依 session 載入目前使用者到 g.user（未登入為 None）。
-    帳號被停權或刪除時，立刻登出。"""
+    帳號被停權或刪除、或登入之後密碼改過，立刻登出。"""
     g.user = None
     if request.endpoint == "static":  # CSS、圖片等靜態檔不需要查資料庫
         return
@@ -32,7 +41,7 @@ def load_current_user():
     if user_id is None:
         return
     user = query(
-        "SELECT user_id, email, nickname, role, status, rating_avg, rating_count "
+        "SELECT user_id, email, nickname, role, status, rating_avg, rating_count, password_hash "
         "FROM users WHERE user_id = %s",
         (user_id,),
         one=True,
@@ -41,6 +50,12 @@ def load_current_user():
         session.clear()
         if user is not None:
             flash("你的帳號已被停權，已自動登出。", "error")
+        return
+    # pop：比對完就拿掉，密碼雜湊不留在 g.user 裡
+    stamp = password_stamp(user.pop("password_hash"))
+    if not hmac.compare_digest(session.get("password_stamp", ""), stamp):
+        session.clear()
+        flash("登入已失效（密碼可能已變更），請重新登入。", "warning")
         return
     g.user = user
 
@@ -170,6 +185,7 @@ def login():
         else:
             session.clear()  # 清掉登入前的 session，避免 session fixation
             session["user_id"] = user["user_id"]
+            session["password_stamp"] = password_stamp(user["password_hash"])
             flash(f"歡迎回來，{user['nickname']}！", "success")
             return redirect(next_url or url_for("items.index"))
 

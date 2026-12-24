@@ -45,8 +45,8 @@ with open(os.path.join(SQL_DIR, "seed_books.json"), encoding="utf-8") as _f:
 # 每本書的 (二手價下限, 上限, 封面照片)，順序對應 seed_books.json；上限都低於該書的定價
 BOOK_SETTINGS = [
     (200, 600, "book-stack"), (150, 450, "book-shelf-white"), (250, 650, "book-spines"),
-    (200, 500, "book-shelf-color"), (100, 300, "book-workbooks"), (200, 500, "book-old-textbook"),
-    (200, 480, "book-shelf-white"), (180, 520, "book-old-textbook"), (100, 280, "book-workbooks"),
+    (200, 500, "book-shelf-color"), (100, 300, "book-workbooks"), (200, 500, "book-stack"),
+    (200, 480, "book-shelf-white"), (180, 520, "book-shelf-color"), (100, 280, "book-workbooks"),
     (200, 500, "book-stack"), (150, 450, "book-shelf-color"), (250, 600, "book-spines"),
 ]
 assert len(SEED_BOOKS) == len(BOOK_SETTINGS), "seed_books.json 的書數要和 BOOK_SETTINGS 一樣多"
@@ -84,7 +84,7 @@ CATALOG = {
     ],
 }
 
-# 商品名稱 → sql/seed_images/ 裡的封面照片（書籍類共用 6 張書本照片，對照寫在 BOOK_SETTINGS）
+# 商品名稱 → sql/seed_images/ 裡的封面照片（書籍類共用 5 張書本照片，對照寫在 BOOK_SETTINGS）
 SEED_IMAGE_DIR = os.path.join(SQL_DIR, "seed_images")
 SEED_IMAGES = {
     **{book["title"]: photo for book, (_, _, photo) in zip(SEED_BOOKS, BOOK_SETTINGS)},
