@@ -168,6 +168,12 @@ try:
     unread_a = one("""SELECT COUNT(*) n FROM message m JOIN conversation c ON c.conv_id=m.conv_id JOIN item i ON i.item_id=c.item_id
                       WHERE (c.buyer_id=%s OR i.seller_id=%s) AND m.sender_id<>%s AND m.is_read=FALSE""",
                    (a["user_id"],) * 3)["n"]
+    counts = ca.get("/unread").get_json()
+    check("/unread 的數字和導覽列一致", counts["msg"] == unread_a and f'id="navNotiBadge">{counts["noti"]}<' in h, counts)
+    check("/unread 不算正打開著的對話（3 則未讀）", ca.get(f"/unread?open={cid}").get_json()["msg"] == unread_a - 3)
+    visitor = app.test_client()
+    check("沒登入問 /unread → 401，而且不會留下「請先登入」的訊息",
+          visitor.get("/unread").status_code == 401 and "請先登入" not in text(visitor.get("/")))
     check("賣家導覽列顯示未讀訊息數", re.search(rf'id="navMsgBadge">{min(unread_a, 99) if unread_a < 100 else "99\\+"}<', h) is not None, str(unread_a))
     h = text(ca.get("/messages"))
     blk = h.split(f'href="/messages/{cid}"')[1].split("</a>")[0]

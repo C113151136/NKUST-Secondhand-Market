@@ -72,6 +72,28 @@ def main():
                 )
                 print("✓ item 新增 book_id 欄位（外鍵指向 book）")
 
+            # 12/25 重新上架：分辨商品是賣家自己下架的，還是管理員下架的
+            if column_exists(cur, "item", "removed_by_admin"):
+                print("－ item.removed_by_admin 已存在，跳過")
+            else:
+                cur.execute("SET SESSION innodb_ft_enable_stopword = OFF")   # 理由同上
+                cur.execute(
+                    """ALTER TABLE item
+                         ADD COLUMN removed_by_admin BOOLEAN NOT NULL DEFAULT FALSE AFTER status"""
+                )
+                # 以前沒有記是誰下架的，從留下的紀錄推回來：有處理過的檢舉，或賣家收過「已被管理員下架」的通知
+                marked = cur.execute(
+                    """UPDATE item i
+                          SET i.removed_by_admin = TRUE
+                        WHERE i.status = 'removed'
+                          AND (EXISTS (SELECT 1 FROM report r
+                                        WHERE r.item_id = i.item_id AND r.status = 'resolved')
+                            OR EXISTS (SELECT 1 FROM notification n
+                                        WHERE n.user_id = i.seller_id AND n.type = 'admin'
+                                          AND LOCATE(CONCAT('你的商品「', i.title, '」已被管理員下架'), n.content) = 1))"""
+                )
+                print(f"✓ item 新增 removed_by_admin 欄位（{marked} 件已下架的商品標為管理員下架）")
+
             # 檢視表每次都重建：views.sql 用的是 CREATE OR REPLACE VIEW，重複執行沒有副作用
             with open(os.path.join(SQL_DIR, "views.sql"), encoding="utf-8") as f:
                 statements = [s for s in split_statements(f.read()) if not s.upper().startswith("USE ")]

@@ -16,7 +16,9 @@
 </nav>
 
 {% if item.status == 'removed' %}
-    <div class="alert alert-dark"><i class="bi bi-eye-slash"></i> 這件商品已下架，只有賣家與管理員看得到。</div>
+    <div class="alert alert-dark"><i class="bi bi-eye-slash"></i>
+        {% if item.removed_by_admin %}這件商品已被管理員下架，不能重新上架，只有賣家與管理員看得到。
+        {% else %}這件商品已下架，只有賣家與管理員看得到。{% endif %}</div>
 {% endif %}
 {% if item.seller_status != 'active' %}
     <div class="alert alert-danger"><i class="bi bi-slash-circle"></i> 賣家帳號已被停權，這件商品只有管理員看得到。</div>
@@ -100,6 +102,11 @@
                 <a class="btn btn-warning btn-lg" href="{{ url_for('orders.my_orders', tab='selling') }}">
                     <i class="bi bi-receipt"></i> 有人預約了，到「我賣的」處理
                 </a>
+            {% elif is_owner and item.status == 'removed' and not item.removed_by_admin %}
+                {% set form_class = 'd-grid' %}
+                {% set extra_class = 'btn-success btn-lg' %}
+                {% include "items/_relist_button.html" %}
+                <div class="form-text text-center">上架後其他人又看得到；刊登時間不變。</div>
             {% elif is_owner %}
                 <button class="btn btn-outline-secondary btn-lg" disabled>這是你的商品</button>
             {% elif my_order %}

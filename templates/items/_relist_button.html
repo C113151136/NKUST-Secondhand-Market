@@ -1,0 +1,7 @@
+{# 重新上架按鈕（POST + CSRF）；需要 item（含 item_id），只給「自己下架」的商品用 #}
+<form method="post" action="{{ url_for('items.relist', item_id=item.item_id) }}" class="{{ form_class }}">
+    {{ csrf_field() }}
+    <button type="submit" class="btn {{ extra_class }}">
+        <i class="bi bi-arrow-counterclockwise"></i> 重新上架
+    </button>
+</form>

@@ -4,17 +4,15 @@
 
 {% block content %}
 <div class="d-flex align-items-center justify-content-between mb-3">
-    <h1 class="h4 mb-0">我的商品</h1>
-    <a href="{{ url_for('items.create') }}" class="btn btn-warning fw-bold"><i class="bi bi-plus-lg"></i> 刊登商品</a>
+    <div>
+        <h1 class="h4 mb-1">我的商品</h1>
+        <div class="small text-muted">管理你刊登的東西，可以編輯或下架。</div>
+    </div>
+    <a href="{{ url_for('items.create') }}" class="btn btn-warning fw-bold text-nowrap"><i class="bi bi-plus-lg"></i> 刊登商品</a>
 </div>
 
-{# 狀態分頁標籤 #}
+{# 狀態分頁標籤：預設是第一個「可購買」 #}
 <ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">
-    <li class="nav-item">
-        <a class="nav-link text-nowrap {{ 'active' if not current }}" href="{{ url_for('items.my_items') }}">
-            全部 <span class="badge text-bg-light border">{{ total }}</span>
-        </a>
-    </li>
     {% for code, (color, label) in status_badges.items() %}
         <li class="nav-item">
             <a class="nav-link text-nowrap {{ 'active' if current == code }}"
@@ -23,6 +21,11 @@
             </a>
         </li>
     {% endfor %}
+    <li class="nav-item">
+        <a class="nav-link text-nowrap {{ 'active' if current == 'all' }}" href="{{ url_for('items.my_items', status='all') }}">
+            全部 <span class="badge text-bg-light border">{{ total }}</span>
+        </a>
+    </li>
 </ul>
 
 {% if items %}
@@ -46,15 +49,28 @@
                     </div>
                 </div>
 
-                <span class="badge text-bg-{{ color }} text-nowrap">{{ label }}</span>
-
-                <div class="d-flex flex-column flex-sm-row gap-1">
+                {# 狀態與按鈕：手機版上下排，把寬度留給商品名稱 #}
+                <div class="d-flex flex-column flex-sm-row align-items-end align-items-sm-center gap-1">
+                    <span class="badge text-bg-{{ color }} text-nowrap me-sm-2">{{ label }}</span>
                     {% if item.status == 'available' %}
                         <a href="{{ url_for('items.edit', item_id=item.item_id) }}" class="btn btn-sm btn-outline-primary text-nowrap">
                             <i class="bi bi-pencil-square"></i> 編輯
                         </a>
                         {% set extra_class = 'text-nowrap w-100' %}
                         {% include "items/_remove_button.html" %}
+                    {% elif item.status in ('reserved', 'sold') and item.order_id %}
+                        <a href="{{ url_for('orders.my_orders', tab='selling', _anchor='order-' ~ item.order_id) }}"
+                           class="btn btn-sm btn-outline-secondary text-nowrap">
+                            <i class="bi bi-receipt"></i> 查看訂單
+                        </a>
+                    {% elif item.status == 'removed' and item.removed_by_admin %}
+                        <span class="small text-danger text-nowrap" title="違反站規，不能重新上架">
+                            <i class="bi bi-shield-exclamation"></i> 管理員下架
+                        </span>
+                    {% elif item.status == 'removed' %}
+                        {% set form_class = 'd-inline' %}
+                        {% set extra_class = 'btn-sm btn-outline-success text-nowrap w-100' %}
+                        {% include "items/_relist_button.html" %}
                     {% endif %}
                 </div>
             </div>
@@ -64,10 +80,16 @@
     <div class="text-center text-muted py-5">
         <i class="bi bi-box-seam fs-1"></i>
         <p class="mt-2">
-            {% if current %}沒有「{{ status_badges[current][1] }}」的商品。{% else %}你還沒有刊登任何商品。{% endif %}
+            {% if total %}沒有「{{ status_badges[current][1] }}」的商品。{% else %}你還沒有刊登任何商品。{% endif %}
         </p>
     </div>
 {% endif %}
 {% endblock %}
 
-{% block scripts %}{% include "items/_remove_confirm.html" %}{% endblock %}
+{% block scripts %}
+{% include "items/_remove_confirm.html" %}
+<script>
+// 手機版標籤列比畫面寬：把目前的標籤捲到看得見的地方
+document.querySelector(".nav-tabs .active").scrollIntoView({ inline: "center", block: "nearest" });
+</script>
+{% endblock %}

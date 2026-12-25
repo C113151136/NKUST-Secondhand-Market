@@ -89,7 +89,8 @@ try:
     check("其他會員看到「我要買」（尚未開放）", "我要買" in h and "登入後購買" not in h)
     c_seller = app.test_client(); login(c_seller, avail["seller_email"])
     check("賣家看自己可購買的商品顯示「編輯商品」", "編輯商品" in text(c_seller.get(url)))
-    check("賣家看自己已下架的商品顯示「這是你的商品」（不能編輯）", "這是你的商品" in text(c_seller_r.get(rurl)))
+    h = text(c_seller_r.get(rurl))
+    check("賣家看自己下架的商品顯示「重新上架」，不能編輯", "重新上架" in h and "編輯商品" not in h)
 
     # 暫時加兩張圖、說明改成 HTML
     with app.app_context():

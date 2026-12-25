@@ -232,6 +232,22 @@ try:
     cad.post(f"/admin/items/{it[1]}/remove", data={})
     check("再下架一次 → 提示本來就是下架", "本來就是下架" in text(cad.get(f"/items/{it[1]}")))
 
+    # 管理員下架的商品，賣家不能自己重新上架
+    for i, how in ((it[0], "檢舉成立"), (it[1], "商品頁")):
+        ca.post(f"/items/{i}/relist")
+        check(f"管理員下架（{how}）→ 賣家不能重新上架", item_status(i) == "removed" and "不能重新上架" in flashed(ca))
+    # 賣家被檢舉後搶先自己下架：管理員判定成立後，也不能再重新上架
+    cb.post(f"/items/{it[2]}/report", data={"category": "疑似詐騙"})
+    rid4 = reports_of(it[2])[0]["report_id"]
+    ca.post(f"/items/{it[2]}/remove")
+    n_before = len(notis_for(a["user_id"]))
+    cad.post(f"/admin/reports/{rid4}/resolve", data={"action": "remove_item"})
+    check("搶先下架的商品：檢舉成立後賣家收到通知", len(notis_for(a["user_id"])) == n_before + 1
+          and "已被管理員下架" in notis_for(a["user_id"])[-1])
+    ca.post(f"/items/{it[2]}/relist")
+    check("搶先下架的商品：檢舉成立後不能重新上架", item_status(it[2]) == "removed" and "不能重新上架" in flashed(ca))
+    run("UPDATE item SET status='available', removed_by_admin=FALSE WHERE item_id=%s", (it[2],))   # 後面的停權測試要用
+
     # ---------- 停權 ----------
     total0 = index_total()
     # 這時候賣家 10 有幾件商品出現在首頁；停權後這幾件都要消失
@@ -311,7 +327,7 @@ finally:
     run("DELETE FROM orders WHERE order_id > %s", (max_order,))
     run("DELETE FROM notification WHERE noti_id > %s", (max_noti,))
     for i, st_ in orig_items.items():
-        run("UPDATE item SET status=%s WHERE item_id=%s", (st_, i))
+        run("UPDATE item SET status=%s, removed_by_admin=FALSE WHERE item_id=%s", (st_, i))
     for t in ("report", "orders", "notification", "users"):
         run(f"ALTER TABLE {t} AUTO_INCREMENT = 1")
     now_pending = [r["report_id"] for r in q("SELECT report_id FROM report WHERE status='pending'")]

@@ -14,6 +14,7 @@ SELECT i.item_id,
        i.price,
        i.item_condition,
        i.status,
+       i.removed_by_admin,                     -- 「我的商品」用：管理員下架的不能重新上架
        i.created_at,
        i.seller_id,
        i.category_id,

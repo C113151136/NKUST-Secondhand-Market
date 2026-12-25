@@ -43,10 +43,8 @@
                             {# 數字徽章貼在圖示右上角（手機選單展開時也不會跑到整列最右邊） #}
                             <span class="position-relative d-inline-block">
                                 <i class="bi bi-chat-dots fs-5"></i>
-                                {% if unread_msg %}
-                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger nav-icon-badge"
-                                          id="navMsgBadge">{{ unread_msg if unread_msg < 100 else '99+' }}</span>
-                                {% endif %}
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger nav-icon-badge {{ 'd-none' if not unread_msg }}"
+                                      id="navMsgBadge">{{ unread_msg if unread_msg < 100 else '99+' }}</span>
                             </span><span class="d-lg-none ms-2">訊息</span>
                         </a>
                     </li>
@@ -55,10 +53,8 @@
                             {# 數字徽章貼在圖示右上角（手機選單展開時也不會跑到整列最右邊） #}
                             <span class="position-relative d-inline-block">
                                 <i class="bi bi-bell fs-5"></i>
-                                {% if unread_noti %}
-                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger nav-icon-badge"
-                                          id="navNotiBadge">{{ unread_noti if unread_noti < 100 else '99+' }}</span>
-                                {% endif %}
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger nav-icon-badge {{ 'd-none' if not unread_noti }}"
+                                      id="navNotiBadge">{{ unread_noti if unread_noti < 100 else '99+' }}</span>
                             </span><span class="d-lg-none ms-2">通知</span>
                         </a>
                     </li>
@@ -140,6 +136,37 @@
 </footer>
 
 <script src="{{ url_for('static', filename='vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+{% if g.user %}
+<script>
+// 訊息與通知的未讀數字：每 5 秒問一次伺服器，不用重新整理就會更新
+(function () {
+    const url = {{ url_for('messages.unread', open=request.view_args.conv_id if request.endpoint == 'messages.thread' else none)|tojson }};
+    let stopped = false;
+
+    function show(id, count) {
+        const badge = document.getElementById(id);
+        badge.textContent = count < 100 ? count : "99+";
+        badge.classList.toggle("d-none", count === 0);
+    }
+
+    async function refresh() {
+        if (stopped || document.hidden) return;      // 分頁在背景時先不問，切回來再更新
+        try {
+            const res = await fetch(url, { cache: "no-store" });
+            if (res.status === 401) stopped = true;  // 已經登出或登入失效
+            if (!res.ok) return;
+            const data = await res.json();
+            show("navMsgBadge", data.msg);
+            show("navNotiBadge", data.noti);
+        } catch (err) { /* 暫時連不上：下一次再試 */ }
+    }
+
+    setInterval(refresh, 5000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });   // 按「上一頁」回來
+})();
+</script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

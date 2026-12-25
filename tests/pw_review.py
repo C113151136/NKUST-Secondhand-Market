@@ -70,7 +70,24 @@ try:
         shot(pa, "review_4_seller_done")
         pa.goto(f"{BASE}/items/{item['item_id']}")
         shot(pa, "review_5_item_sold", full=False)
+        # 我的商品 → 已售出 → 查看訂單：跳到「我賣的」那一筆並標出來
+        pa.goto(f"{BASE}/my/items"); shot(pa, "review_7_my_items", full=False)
+        pa.click("main .nav-link:has-text('已售出')"); pa.wait_for_load_state()
+        shot(pa, "review_8_my_items_sold", full=False)
+        pa.click(f"a[href$='#order-{oid}']"); pa.wait_for_load_state(); pa.wait_for_timeout(300)
+        row = pa.locator(f"#order-{oid}")
+        nav_bottom = pa.locator("nav.navbar").bounding_box()["height"]
+        check("查看訂單 → 到「我賣的」那一筆，沒有被導覽列蓋住，而且有標出來",
+              pa.locator("main .nav-link.active").inner_text().startswith("我賣的")
+              and nav_bottom <= row.bounding_box()["y"] < 900
+              and row.evaluate("e => e.matches(':target') && getComputedStyle(e).backgroundColor") == "rgb(232, 242, 249)", pa.url)
+        shot(pa, "review_9_order_target", full=False)
         # 手機寬度
+        ma = new_page(b, errors, 390, 844); login(ma, A)
+        ma.goto(f"{BASE}/my/items?status=all"); shot(ma, "review_10_my_items_mobile", full=False)
+        tab = ma.locator("main .nav-link.active").bounding_box()
+        check("手機版目前的標籤（全部）看得到", tab["x"] >= 0 and tab["x"] + tab["width"] <= 390, tab)
+        check("手機版「我的商品」不會橫向捲動", ma.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
         pm = new_page(b, errors, 390, 844); login(pm, B)
         pm.goto(f"{BASE}/orders/my")
         shot(pm, "review_6_mobile")

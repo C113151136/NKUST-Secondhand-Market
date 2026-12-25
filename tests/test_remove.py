@@ -70,7 +70,7 @@ try:
     check("訪客開「我的商品」→ 導向登入", r.status_code == 302 and "/auth/login" in r.headers["Location"])
     check("導覽列選單有「我的商品」", 'href="/my/items"' in text(ca.get("/")))
 
-    h = text(ca.get("/my/items"))
+    h = text(ca.get("/my/items?status=all"))
     db_rows = q("SELECT item_id, status FROM item WHERE seller_id=%s ORDER BY created_at DESC, item_id DESC", (a_id,))
     check("列出自己全部商品（數量、順序與資料庫相同）", item_links(h) == [str(r_["item_id"]) for r_ in db_rows],
           f"{len(db_rows)} 件")
@@ -82,7 +82,24 @@ try:
         expect = [str(r_["item_id"]) for r_ in db_rows if r_["status"] == code]
         check(f"「{label}」分頁只列該狀態（{len(expect)} 件）", item_links(hh) == expect
               and re.search(rf"{label} <span class=\"badge[^>]*>{counts.get(code, 0)}</span>", hh) is not None)
-    check("status 亂填 → 顯示全部", item_links(text(ca.get("/my/items?status=hack"))) == item_links(h))
+    default = item_links(text(ca.get("/my/items")))
+    check("一打開先顯示「可購買」；status 亂填也是",
+          default == [str(r_["item_id"]) for r_ in db_rows if r_["status"] == "available"]
+          and item_links(text(ca.get("/my/items?status=hack"))) == default)
+
+    # 「查看訂單」：找一位有預約中、已售出、也有被拒絕或取消紀錄的賣家
+    s = one("""SELECT u.user_id, u.email FROM users u JOIN item i ON i.seller_id = u.user_id JOIN orders o ON o.item_id = i.item_id
+                WHERE u.status = 'active' GROUP BY u.user_id
+               HAVING SUM(i.status = 'reserved') > 0 AND SUM(i.status = 'sold') > 0
+                  AND SUM(i.status = 'available' AND o.status IN ('rejected', 'cancelled')) > 0 LIMIT 1""")
+    cs = client(s["email"])
+    links = re.findall(r'href="/orders/my\?tab=selling#order-(\d+)"', text(cs.get("/my/items?status=all")))
+    expect = [str(r_["order_id"]) for r_ in q("""SELECT o.order_id FROM orders o JOIN item i USING (item_id)
+               WHERE i.seller_id = %s AND i.status IN ('reserved', 'sold') AND o.status IN ('pending', 'accepted', 'completed')""", (s["user_id"],))]
+    selling = text(cs.get("/orders/my?tab=selling"))
+    check("已被預約、已售出的商品有「查看訂單」，連到對的那一筆", expect and sorted(links) == sorted(expect), links)
+    check("我賣的頁面真的有那幾筆可以跳過去", all(f'id="order-{n}"' in selling for n in links))
+    check("可購買的商品沒有「查看訂單」（就算以前被拒絕或取消過）", "查看訂單" not in text(cs.get("/my/items")))
 
     # 新會員（沒有任何商品）
     run("INSERT INTO users (email, password_hash, nickname) SELECT 'zz_empty@nkust.edu.tw', password_hash, '空' FROM users WHERE email=%s", (A,))
@@ -113,10 +130,11 @@ try:
     r = ca.post(f"/items/{iid}/remove")
     check("賣家下架 → 狀態變 removed，導回我的商品", status_of(iid) == "removed" and r.headers["Location"] == "/my/items")
     h = text(ca.get("/my/items"))
+    h_removed = text(ca.get("/my/items?status=removed"))
     check("顯示「商品已下架」訊息", "商品已下架" in h)
     check("「已下架」分頁看得到，且沒有編輯／下架按鈕",
-          str(iid) in item_links(text(ca.get("/my/items?status=removed")))
-          and f'action="/items/{iid}/remove"' not in h and f'href="/items/{iid}/edit"' not in h)
+          str(iid) in item_links(h_removed)
+          and f'action="/items/{iid}/remove"' not in h_removed and f'href="/items/{iid}/edit"' not in h_removed)
     check("首頁看不到下架的商品", f'href="/items/{iid}"' not in text(app.test_client().get("/")))
     check("別人開詳細頁 → 404", cb.get(f"/items/{iid}").status_code == 404)
     check("賣家自己還看得到（有已下架提示）", "已下架" in text(ca.get(f"/items/{iid}")))
@@ -129,6 +147,47 @@ try:
         run("UPDATE item SET status=%s WHERE item_id=%s", (st, iid))
         ca.post(f"/items/{iid}/remove")
         check(f"{label}的商品不能下架", status_of(iid) == st and "只有「可購買」的商品可以下架" in text(ca.get("/my/items")))
+
+    # ---------- 重新上架 ----------
+    relist = f'action="/items/{iid}/relist"'
+    run("UPDATE item SET status='available', created_at='2026-01-02 03:04:05' WHERE item_id=%s", (iid,))
+    cb.post(f"/items/{iid}/favorite")
+    check("可購買的商品沒有「重新上架」按鈕", relist not in text(ca.get("/my/items")) and relist not in text(ca.get(f"/items/{iid}")))
+    ca.post(f"/items/{iid}/remove")
+    check("下架後提示可以重新上架", "之後可以在「已下架」分頁重新上架" in text(ca.get("/my/items")))
+    check("自己下架的：我的商品、詳細頁都有「重新上架」按鈕",
+          relist in text(ca.get("/my/items?status=removed")) and relist in text(ca.get(f"/items/{iid}")))
+    check("重新上架只接受 POST", ca.get(f"/items/{iid}/relist").status_code == 405)
+    r = app.test_client().post(f"/items/{iid}/relist")
+    check("訪客重新上架 → 導向登入，狀態不變", "/auth/login" in r.headers.get("Location", "") and status_of(iid) == "removed")
+    check("別人重新上架 → 403，狀態不變", cb.post(f"/items/{iid}/relist").status_code == 403 and status_of(iid) == "removed")
+    check("沒帶 CSRF token 重新上架 → 400，狀態不變",
+          plain.post(f"/items/{iid}/relist").status_code == 400 and status_of(iid) == "removed")
+    check("不存在的商品重新上架 → 404", ca.post("/items/999999/relist").status_code == 404)
+
+    r = ca.post(f"/items/{iid}/relist")
+    check("賣家重新上架 → available，導回我的商品", status_of(iid) == "available" and r.headers["Location"] == "/my/items")
+    h = text(ca.get("/my/items"))
+    check("回到「可購買」分頁，又能編輯、下架", "商品已重新上架" in h and str(iid) in item_links(h)
+          and f'action="/items/{iid}/remove"' in h and f'href="/items/{iid}/edit"' in h)
+    check("別人又看得到、可以買", cb.get(f"/items/{iid}").status_code == 200 and "我要買" in text(cb.get(f"/items/{iid}")))
+    check("刊登時間不變（不會被頂到最前面）",
+          str(one("SELECT created_at t FROM item WHERE item_id=%s", (iid,))["t"]) == "2026-01-02 03:04:05")
+    check("收藏還在，回到別人的收藏清單", f'href="/items/{iid}"' in text(cb.get("/my/favorites")))
+    for st in ("available", "reserved", "sold"):
+        run("UPDATE item SET status=%s WHERE item_id=%s", (st, iid))
+        ca.post(f"/items/{iid}/relist")
+        check(f"沒有下架的商品（{st}）不能重新上架", status_of(iid) == st
+              and "不需要重新上架" in text(ca.get("/my/items")))
+
+    run("UPDATE item SET status='removed', removed_by_admin=TRUE WHERE item_id=%s", (iid,))
+    h_removed, h_detail = text(ca.get("/my/items?status=removed")), text(ca.get(f"/items/{iid}"))
+    check("管理員下架的：沒有「重新上架」按鈕，並標明原因", relist not in h_removed and relist not in h_detail
+          and "管理員下架" in h_removed and "已被管理員下架" in h_detail)
+    ca.post(f"/items/{iid}/relist")
+    check("管理員下架的：直接送出也擋下", status_of(iid) == "removed"
+          and "不能重新上架" in text(ca.get("/my/items")))
+    run("UPDATE item SET removed_by_admin=FALSE WHERE item_id=%s", (iid,))
 
     # ---------- 詳細頁狀態標籤（搬到共用後仍正常）----------
     for st, label in [("available", "可購買"), ("reserved", "已被預約"), ("sold", "已售出"), ("removed", "已下架")]:

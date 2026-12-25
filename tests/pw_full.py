@@ -82,7 +82,7 @@ try:
         pb.wait_for_selector(".msg-mine:has-text('請問還在嗎')", timeout=5000)
         check("Enter 送出、訊息出現在右邊（不用重新整理）", pb.locator(".msg-mine").count() >= 1)
         pa.goto(BASE + "/")
-        check("賣家導覽列有未讀訊息數字", pa.locator("#navMsgBadge").count() == 1)
+        check("賣家導覽列有未讀訊息數字", pa.locator("#navMsgBadge").is_visible())
         pa.click("a[aria-label='訊息']"); pa.wait_for_load_state()
         pa.click(f"text={item['title']}"); pa.wait_for_load_state()
         pa.fill("#sendForm textarea", "還在喔～\n週三下午可以面交")

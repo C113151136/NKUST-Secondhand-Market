@@ -84,6 +84,7 @@ CREATE TABLE item (
     price          INT          NOT NULL,
     item_condition VARCHAR(10)  NOT NULL,
     status         VARCHAR(10)  NOT NULL DEFAULT 'available',
+    removed_by_admin BOOLEAN    NOT NULL DEFAULT FALSE,  -- 下架時才有意義：TRUE＝管理員下架，賣家不能重新上架
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_item_seller   FOREIGN KEY (seller_id)   REFERENCES users (user_id),
     CONSTRAINT fk_item_category FOREIGN KEY (category_id) REFERENCES category (category_id),

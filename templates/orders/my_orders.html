@@ -4,7 +4,8 @@
 {% block title %}我的訂單 - 高科大二手市集{% endblock %}
 
 {% block content %}
-<h1 class="h4 mb-3">我的訂單</h1>
+<h1 class="h4 mb-1">我的訂單</h1>
+<p class="small text-muted mb-3">處理買賣進度：接受、面交、評價。</p>
 
 <ul class="nav nav-tabs mb-3">
     {% for code, label in [('buying', '我買的'), ('selling', '我賣的')] %}
@@ -25,7 +26,7 @@
             {% set color, label = order_status[o.status] %}
             {# 已結束且不必再處理的訂單淡一點（已完成但自己還沒評價的不算） #}
             {% set inactive = o.status in ('rejected', 'cancelled') or (o.status == 'completed' and o.my_score) %}
-            <div class="list-group-item py-3 {{ 'order-inactive' if inactive }}">
+            <div class="list-group-item py-3 order-row {{ 'order-inactive' if inactive }}" id="order-{{ o.order_id }}">
                 <div class="d-flex align-items-center gap-3">
                     {% if o.cover_path %}
                         <img src="{{ url_for('static', filename=o.cover_path) }}" alt="" class="rounded my-item-thumb">

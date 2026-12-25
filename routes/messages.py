@@ -26,13 +26,9 @@ NOTIFICATION_TYPES = {
 }
 
 
-@bp.app_context_processor
-def inject_unread_counts():
-    """導覽列的未讀數字：通知、訊息。"""
-    if not getattr(g, "user", None):
-        return {}
-    me = g.user["user_id"]
-    row = query(
+def unread_counts(me, open_conv=0):
+    """me 有幾則未讀通知 noti、未讀訊息 msg；open_conv 是正打開著的對話，不算進去。"""
+    return query(
         """SELECT
              (SELECT COUNT(*) FROM notification WHERE user_id = %s AND is_read = FALSE) AS noti,
              (SELECT COUNT(*)
@@ -40,11 +36,29 @@ def inject_unread_counts():
                 JOIN conversation c ON c.conv_id = m.conv_id
                 JOIN item i ON i.item_id = c.item_id
                WHERE (c.buyer_id = %s OR i.seller_id = %s)
-                 AND m.sender_id <> %s AND m.is_read = FALSE) AS msg""",
-        (me, me, me, me),
+                 AND m.sender_id <> %s AND m.is_read = FALSE AND m.conv_id <> %s) AS msg""",
+        (me, me, me, me, open_conv),
         one=True,
     )
+
+
+@bp.app_context_processor
+def inject_unread_counts():
+    """導覽列的未讀數字：通知、訊息。"""
+    if not getattr(g, "user", None):
+        return {}
+    row = unread_counts(g.user["user_id"])
     return {"unread_noti": row["noti"], "unread_msg": row["msg"]}
+
+
+@bp.route("/unread")
+def unread():
+    """導覽列的 JavaScript 每 5 秒來問一次未讀數字（見 base.html）。
+    不用 login_required：沒登入時回 401 讓前端停止詢問，而不是導向登入頁、留下「請先登入」的訊息。
+    open＝正打開著的對話：那裡的新訊息聊天室會自己顯示並標成已讀，數字不必閃一下。"""
+    if g.user is None:
+        return jsonify(error="login"), 401
+    return jsonify(unread_counts(g.user["user_id"], request.args.get("open", 0, type=int)))
 
 
 # ---------------------------------------------------------

@@ -152,6 +152,16 @@ label.cover-option {
     opacity: .65;
 }
 
+/* 從「我的商品」按「查看訂單」過來：捲到那一筆並標出來 */
+.order-row {
+    scroll-margin-top: 5rem; /* 不要被固定在上面的導覽列蓋住 */
+}
+.order-row:target {
+    opacity: 1;
+    background: var(--brand-light);
+    box-shadow: inset 4px 0 0 var(--brand);
+}
+
 /* 評價：點選星等（radio 由 5 排到 1，row-reverse 後畫面是 1→5） */
 .star-input {
     display: inline-flex;

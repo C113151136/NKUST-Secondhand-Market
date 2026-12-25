@@ -59,9 +59,12 @@ def cancel_active_orders(cur, where_sql, params, reason):
 
 
 def remove_item(cur, item_id, reason):
-    """管理員下架商品：取消進行中訂單 → 商品改 removed → 這件商品的待處理檢舉全部結案。"""
+    """管理員下架商品：取消進行中訂單 → 商品改 removed → 這件商品的待處理檢舉全部結案。
+
+    removed_by_admin 記成 TRUE，賣家就不能自己重新上架。賣家搶先自己下架的商品也要記，
+    否則被檢舉後先下架、等檢舉結案再重新上架，就能躲過處理。"""
     cur.execute(
-        """SELECT i.item_id, i.title, i.status, i.seller_id
+        """SELECT i.item_id, i.title, i.status, i.removed_by_admin, i.seller_id
              FROM item i WHERE i.item_id = %s FOR UPDATE""",
         (item_id,),
     )
@@ -69,9 +72,9 @@ def remove_item(cur, item_id, reason):
     if item is None:
         abort(404)
     notes = cancel_active_orders(cur, "o.item_id = %s", (item_id,), "商品已被管理員下架")
-    already = item["status"] == "removed"
+    already = item["status"] == "removed" and item["removed_by_admin"]
     if not already:
-        cur.execute("UPDATE item SET status = 'removed' WHERE item_id = %s", (item_id,))
+        cur.execute("UPDATE item SET status = 'removed', removed_by_admin = TRUE WHERE item_id = %s", (item_id,))
         notes.append((item["seller_id"], f"你的商品「{item['title']}」已被管理員下架。原因：{reason}"))
     cur.execute("UPDATE report SET status = 'resolved' WHERE item_id = %s AND status = 'pending'", (item_id,))
     return item, already, notes

@@ -367,8 +367,10 @@ def main():
             cur.execute("UPDATE item SET status = %s WHERE item_id = %s", (item_status[status], entry["item_id"]))
 
     removed = [e for e in plan if e["group"] == "removed"]
-    for entry in removed:
-        cur.execute("UPDATE item SET status = 'removed' WHERE item_id = %s", (entry["item_id"],))
+    for i, entry in enumerate(removed):
+        # 第一件對應下面「已處理」的檢舉，算管理員下架；其他是賣家自己下架，可以示範「重新上架」
+        cur.execute("UPDATE item SET status = 'removed', removed_by_admin = %s WHERE item_id = %s",
+                    (i == 0, entry["item_id"]))
 
     # ---------- 評價（INSERT 會觸發 trg_review_after_insert 更新信用分數）----------
     # 最近成交的那一筆還沒有人評價、前一筆只有買家評了，登入後可以直接示範「評價」

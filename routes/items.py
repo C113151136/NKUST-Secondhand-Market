@@ -1,4 +1,4 @@
-"""商品相關頁面：首頁、搜尋、商品詳細、刊登、編輯、下架、我的商品、收藏、檢舉。"""
+"""商品相關頁面：首頁、搜尋、商品詳細、刊登、編輯、下架、重新上架、我的商品、收藏、檢舉。"""
 import math
 import re
 
@@ -108,7 +108,7 @@ def index():
 def detail(item_id):
     item = query(
         """SELECT i.item_id, i.seller_id, i.title, i.description, i.price, i.item_condition,
-                  i.status, i.created_at,
+                  i.status, i.removed_by_admin, i.created_at,
                   c.category_id, c.name AS category_name, cp.name AS campus_name,
                   u.nickname AS seller_nickname, u.rating_avg AS seller_rating,
                   u.rating_count AS seller_rating_count, u.created_at AS seller_since,
@@ -498,11 +498,12 @@ def remove(item_id):
         cur.execute("SELECT status FROM item WHERE item_id = %s FOR UPDATE", (item_id,))
         status = cur.fetchone()["status"]
         if status == "available":
-            cur.execute("UPDATE item SET status = 'removed' WHERE item_id = %s", (item_id,))
+            cur.execute("UPDATE item SET status = 'removed', removed_by_admin = FALSE WHERE item_id = %s",
+                        (item_id,))
     conn.commit()
 
     if status == "available":
-        flash("商品已下架，其他人將看不到這件商品。", "success")
+        flash("商品已下架，其他人將看不到這件商品。之後可以在「已下架」分頁重新上架。", "success")
     elif status == "removed":
         flash("這件商品已經下架了。", "info")
     else:
@@ -511,14 +512,45 @@ def remove(item_id):
 
 
 # ---------------------------------------------------------
+# 重新上架
+# ---------------------------------------------------------
+@bp.route("/items/<int:item_id>/relist", methods=["POST"])
+@login_required
+def relist(item_id):
+    """把自己下架的商品放回「可購買」；被管理員下架的不行。
+    created_at 不變：避免有人用「下架再上架」把商品一直頂到首頁最前面。"""
+    load_own_item(item_id)  # 不存在 → 404；不是自己的 → 403
+
+    # 鎖住商品列再檢查：避免管理員同時下架時，被賣家的重新上架蓋掉
+    conn = get_db()
+    with conn.cursor() as cur:
+        cur.execute("SELECT status, removed_by_admin FROM item WHERE item_id = %s FOR UPDATE", (item_id,))
+        item = cur.fetchone()
+        ok = item["status"] == "removed" and not item["removed_by_admin"]
+        if ok:
+            cur.execute("UPDATE item SET status = 'available' WHERE item_id = %s", (item_id,))
+    conn.commit()
+
+    if ok:
+        flash("商品已重新上架，其他人又看得到了。需要的話可以按「編輯」更新價格或說明。", "success")
+        return redirect(url_for("items.my_items"))
+    if item["status"] == "removed":
+        flash("這件商品是管理員下架的，不能重新上架。", "warning")
+        return redirect(url_for("items.my_items", status="removed"))
+    flash("這件商品沒有下架，不需要重新上架。", "info")
+    return redirect(url_for("items.my_items", status=item["status"]))
+
+
+# ---------------------------------------------------------
 # 我的商品
 # ---------------------------------------------------------
 @bp.route("/my/items")
 @login_required
 def my_items():
-    status = request.args.get("status", "")
-    if status not in STATUS_BADGES:
-        status = ""  # 空字串＝全部
+    # 預設先看「可購買」：只有這些能編輯、下架；已被預約、已售出的主要在「我的訂單」處理
+    status = request.args.get("status", "available")
+    if status not in STATUS_BADGES and status != "all":
+        status = "available"
 
     # 各狀態的件數（分頁標籤上顯示）
     counts = {row["status"]: row["n"] for row in query(
@@ -526,14 +558,19 @@ def my_items():
         (g.user["user_id"],),
     )}
 
-    sql = """SELECT item_id, title, price, status, created_at, cover_path, favorite_count
-               FROM v_item_card
-              WHERE seller_id = %s"""
+    # order_id：這件商品進行中或已完成的訂單（給「查看訂單」用）；被拒絕、取消的不算
+    sql = """SELECT v.item_id, v.title, v.price, v.status, v.removed_by_admin, v.created_at, v.cover_path,
+                    v.favorite_count,
+                    (SELECT MAX(o.order_id) FROM orders o
+                      WHERE o.item_id = v.item_id
+                        AND o.status IN ('pending', 'accepted', 'completed')) AS order_id
+               FROM v_item_card v
+              WHERE v.seller_id = %s"""
     args = [g.user["user_id"]]
-    if status:
-        sql += " AND status = %s"
+    if status != "all":
+        sql += " AND v.status = %s"
         args.append(status)
-    sql += " ORDER BY created_at DESC, item_id DESC"
+    sql += " ORDER BY v.created_at DESC, v.item_id DESC"
 
     return render_template("items/my_items.html", items=query(sql, args), counts=counts,
                            total=sum(counts.values()), current=status)
