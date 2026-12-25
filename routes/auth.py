@@ -3,6 +3,7 @@ import functools
 import hashlib
 import hmac
 import re
+import time
 
 import pymysql
 from flask import (Blueprint, current_app, flash, g, redirect, render_template, request,
@@ -18,6 +19,11 @@ PASSWORD_MAX_LENGTH = 128  # 避免有人送超長密碼讓雜湊計算拖垮伺
 NICKNAME_MAX_LENGTH = 30  # 對應 users.nickname VARCHAR(30)
 EMAIL_MAX_LENGTH = 100    # 對應 users.email VARCHAR(100)
 _DUMMY_HASH = generate_password_hash("dummy-password-for-timing")
+
+# 登入失敗限制：同一個來源（IP）對同一個帳號，5 分鐘內輸錯 5 次就要先等一下，避免有人一直猜密碼。
+# 只看帳號的話，別人故意輸錯就能把你鎖在外面；只看 IP 的話，共用學校 Wi-Fi 的人會互相影響，所以兩個一起看。
+LOGIN_FAIL_LIMIT, LOGIN_FAIL_WINDOW_SECONDS = 5, 300
+_login_failures = {}      # (信箱, IP) → [最近幾次輸錯的時間]
 
 
 # ---------------------------------------------------------
@@ -149,6 +155,15 @@ def register():
 # ---------------------------------------------------------
 # 登入、登出
 # ---------------------------------------------------------
+def recent_login_failures(key):
+    """這個來源最近對這個帳號輸錯的時間；過期的順便清掉。"""
+    now = time.monotonic()
+    for k, times in list(_login_failures.items()):
+        if now - times[-1] >= LOGIN_FAIL_WINDOW_SECONDS:
+            _login_failures.pop(k, None)
+    return [t for t in _login_failures.get(key, []) if now - t < LOGIN_FAIL_WINDOW_SECONDS]
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     next_url = request.values.get("next", "")
@@ -165,6 +180,12 @@ def login():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
+        key = (email[:EMAIL_MAX_LENGTH], request.remote_addr)
+        failures = recent_login_failures(key)
+        if len(failures) >= LOGIN_FAIL_LIMIT:
+            error = f"密碼輸入錯誤太多次，請 {LOGIN_FAIL_WINDOW_SECONDS // 60} 分鐘後再試。"
+            return render_template("auth/login.html", email=email, error=error, next_url=next_url), 429
+
         user = None
         if email and password and len(password) <= PASSWORD_MAX_LENGTH:
             user = query(
@@ -178,11 +199,14 @@ def login():
         if user is None:
             check_password_hash(_DUMMY_HASH, password)
             error = "信箱或密碼錯誤。"
+            _login_failures.setdefault(key, []).append(time.monotonic())
         elif not check_password_hash(user["password_hash"], password):
             error = "信箱或密碼錯誤。"
+            _login_failures.setdefault(key, []).append(time.monotonic())
         elif user["status"] != "active":
             error = "這個帳號已被停權，如有疑問請聯絡管理員。"
         else:
+            _login_failures.pop(key, None)
             session.clear()  # 清掉登入前的 session，避免 session fixation
             session["user_id"] = user["user_id"]
             session["password_stamp"] = password_stamp(user["password_hash"])

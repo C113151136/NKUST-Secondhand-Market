@@ -8,6 +8,18 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script>
+        // 商品照片載入失敗時（例如展示時同時太多人連線），隔幾秒自動再試，最多 5 次。
+        // 圖片的 error 事件不會往上傳，所以要用 capture（第三個參數 true）才收得到
+        document.addEventListener("error", event => {
+            const img = event.target;
+            if (img.tagName !== "IMG" || !img.src.includes("/static/uploads")) return;
+            const tries = Number(img.dataset.retries || 0);
+            if (tries >= 5) return;
+            img.dataset.retries = tries + 1;
+            setTimeout(() => { img.src = img.src; }, (tries + 1) * 1000 + Math.random() * 2000);
+        }, true);
+    </script>
 </head>
 <body class="d-flex flex-column min-vh-100">
 

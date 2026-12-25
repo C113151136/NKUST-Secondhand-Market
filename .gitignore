@@ -22,3 +22,6 @@ static/uploads_test/
 
 # 示範帳號（有真實的信箱，不上傳；範本是 demo_accounts.example.json）
 sql/demo_accounts.json
+
+# 展示用的外部程式 cloudflared（53 MB，要用時再下載）與產生的 QR code 頁面
+tools/

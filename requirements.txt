@@ -5,3 +5,5 @@ python-dotenv>=1.0
 Faker>=25
 requests>=2.32        # 爬蟲：連到書店網站抓網頁
 beautifulsoup4>=4.12  # 爬蟲：解析抓回來的 HTML
+waitress>=3.0         # 展示時給同學連線用的正式伺服器（share.py）
+segno>=1.6            # 產生 QR code（share.py）

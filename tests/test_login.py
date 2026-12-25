@@ -96,6 +96,28 @@ try:
         check(f"擋下外部轉址 next={bad}", r.headers.get("Location") == "/")
         c.post("/auth/logout")
 
+    # 登入失敗限制：同一個 IP 對同一個帳號輸錯 5 次就要等
+    from routes import auth
+
+    def login_from(addr, email, pw):
+        return c.post("/auth/login", data={"email": email, "password": pw}, environ_overrides={"REMOTE_ADDR": addr})
+
+    codes = [login_from("10.0.0.1", MEMBER, "wrongpass").status_code for _ in range(auth.LOGIN_FAIL_LIMIT)]
+    check("前 5 次輸錯只顯示密碼錯誤", codes == [200] * auth.LOGIN_FAIL_LIMIT, codes)
+    r = login_from("10.0.0.1", MEMBER, "password123")
+    check("之後連正確密碼也要等", r.status_code == 429 and "錯誤太多次" in text(r))
+    r = login_from("10.0.0.1", VICTIM, "password123")
+    check("同一個 IP 登入別的帳號不受影響（共用 Wi-Fi）", r.status_code == 302)
+    c.post("/auth/logout")
+    r = login_from("10.0.0.2", MEMBER, "password123")
+    check("別的 IP 登入同一個帳號不受影響", r.status_code == 302)
+    c.post("/auth/logout")
+    key = (MEMBER, "10.0.0.1")
+    auth._login_failures[key] = [t - auth.LOGIN_FAIL_WINDOW_SECONDS for t in auth._login_failures[key]]
+    r = login_from("10.0.0.1", MEMBER, "password123")
+    check("過了 5 分鐘就能再登入，紀錄也清掉", r.status_code == 302 and key not in auth._login_failures)
+    c.post("/auth/logout")
+
     # 註冊 → 導到登入頁並帶入信箱
     NEW = "zz_login_test@nkust.edu.tw"
     r = c.post("/auth/register", data={"email": NEW, "nickname": "測", "password": "abcd1234", "password2": "abcd1234"})

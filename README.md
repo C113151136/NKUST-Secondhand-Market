@@ -41,6 +41,14 @@
 - 單獨測試爬蟲：`.venv\Scripts\python -m crawler.books 9789861371955`
 - 只啟動網站：`.venv\Scripts\python app.py`
 
+## 讓別人用手機連進來（成果展示用）
+
+對 `share.bat` 按兩下，會取得一個臨時的公開網址（`https://….trycloudflare.com`）並開啟 QR code 頁面，投影出來掃碼就能進站。
+網站和資料庫仍在這台電腦上執行，不用設定路由器；關掉視窗，網址就失效，下次執行會換新的網址。
+
+- 第一次使用前，下載 [cloudflared](https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe)，改名成 `cloudflared.exe` 放進 `tools/` 資料夾。
+- 剛開通的網址要一兩分鐘才會穩定，建議提早 10 分鐘開好。Cloudflare 不保證臨時網址不中斷，只適合短時間展示。
+
 ## 自動測試
 
 測試用的是另一個資料庫 `secondhand_market_test` 和另一個圖片資料夾 `static/uploads_test/`，
@@ -122,5 +130,7 @@ NKUST-Secondhand-Market/
 ├── docs/                   系統架構說明
 ├── requirements.txt        需要的套件
 ├── run.bat                 一鍵啟動（呼叫 setup_and_run.py）
+├── share.bat               成果展示用：開臨時的公開網址與 QR code（呼叫 share.py）
+├── share.py                用正式伺服器啟動網站，並透過 Cloudflare 取得臨時網址
 └── setup_and_run.py        檢查環境、安裝套件、建立設定檔與資料庫，然後啟動網站
 ```
