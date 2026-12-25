@@ -65,7 +65,6 @@
                                 {%- endif -%}
                             </div>
                             <div class="small text-muted" id="isbnMarket"></div>
-                            <div class="small fw-bold" id="isbnHint"></div>
                         </div>
                     </div>
                 </div>
@@ -87,6 +86,8 @@
                                    placeholder="0 表示免費贈送">
                             {{ error('price') }}
                         </div>
+                        {# 有帶入書籍時，邊打價格邊顯示是定價的幾折（由下方的 updateHint 填） #}
+                        <div id="isbnHint" role="status"></div>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label for="item_condition" class="form-label">商品狀況</label>
@@ -303,11 +304,11 @@
     function updateHint() {
         const listPrice = Number(preview.dataset.listPrice);
         const mine = /^[0-9]+$/.test(price.value.trim()) ? Number(price.value.trim()) : null;
-        hint.textContent = "";
+        hint.textContent = hint.className = "";
         if (preview.classList.contains("d-none") || !listPrice || preview.dataset.local !== "1" || !mine) return;
         if (mine >= listPrice) {
             hint.textContent = `你的售價不低於新書定價 ${money(listPrice)}，可能不容易賣出。`;
-            hint.className = "small fw-bold text-warning-emphasis";
+            hint.className = "small fw-bold mt-1 text-warning-emphasis";
             return;
         }
         const percent = Math.round(mine * 100 / listPrice);
@@ -315,7 +316,7 @@
         const label = percent < 10 ? (Math.max(percent, 1) / 10).toFixed(1)
                     : percent % 10 === 0 ? String(percent / 10) : String(percent);
         hint.textContent = `你的售價是定價的 ${label} 折，買家可以省 ${money(listPrice - mine)}。`;
-        hint.className = "small fw-bold text-success";
+        hint.className = "small fw-bold mt-1 text-success";
     }
 
     // 帶入的內容：商品名稱＝書名；商品說明開頭的「作者、出版社、ISBN」這幾行。

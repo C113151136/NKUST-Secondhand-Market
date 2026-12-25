@@ -128,13 +128,16 @@ try:
         check("帶入：提示資料庫已經有這本書", "資料庫已經有" in pg.inner_text("#isbnMessage"))
         pg.fill("#price", str(book["list_price"] // 2))
         check("輸入售價 → 即時提示是定價的幾折", "5 折" in pg.inner_text("#isbnHint"), pg.inner_text("#isbnHint"))
+        check("折數提示緊接在價格欄下方",
+              0 <= pg.locator("#isbnHint").bounding_box()["y"] - sum(pg.locator("#price").bounding_box()[k] for k in ("y", "height")) <= 10)
         pg.fill("#price", str(book["list_price"] + 100))
         check("售價高於定價 → 提醒不容易賣出", "不低於新書定價" in pg.inner_text("#isbnHint"))
         pg.wait_for_timeout(1500)
         print(shot(pg, "book_form_cached"))
 
         pg.fill("#isbn", book["isbn"][:-1])
-        check("改了 ISBN，舊的預覽會收起來", not pg.locator("#isbnPreview").is_visible())
+        check("改了 ISBN，舊的預覽與折數提示會收起來",
+              not pg.locator("#isbnPreview").is_visible() and pg.inner_text("#isbnHint") == "")
 
         # 帶入一本之後換另一本：系統帶入的內容要跟著換，自己打的字保留
         second = one("SELECT isbn, title, author FROM book WHERE book_id <> %s AND author IS NOT NULL ORDER BY book_id LIMIT 1",
