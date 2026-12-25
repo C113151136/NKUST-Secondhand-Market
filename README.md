@@ -41,18 +41,6 @@
 - 單獨測試爬蟲：`.venv\Scripts\python -m crawler.books 9789861371955`
 - 只啟動網站：`.venv\Scripts\python app.py`
 
-## 示範帳號（密碼都是 `password`）
-
-| 帳號 | 說明 |
-|---|---|
-| `demo1@nkust.edu.tw` | 會員兼管理員（可進管理後台） |
-| `demo2@nkust.edu.tw`、`demo3@nkust.edu.tw` | 一般會員 |
-
-三個帳號都有上架中的商品、進行中與已完成的訂單、評價、未讀訊息和通知，登入後可以直接操作每一種流程。
-
-想換成自己的帳號：把 `sql/demo_accounts.example.json` 複製成 `sql/demo_accounts.json`，改掉裡面的信箱、暱稱、密碼，
-再重建資料庫。`demo_accounts.json` 不會被 git 上傳。
-
 ## 自動測試
 
 測試用的是另一個資料庫 `secondhand_market_test` 和另一個圖片資料夾 `static/uploads_test/`，
