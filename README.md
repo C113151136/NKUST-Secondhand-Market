@@ -127,7 +127,6 @@ NKUST-Secondhand-Market/
 │   ├── demo_accounts.example.json   示範帳號的範本
 │   └── seed_images/        範例商品的封面照片與 CREDITS.md
 ├── tests/                  自動測試與瀏覽器實測（使用獨立的測試資料庫）
-├── docs/                   系統架構說明
 ├── requirements.txt        需要的套件
 ├── run.bat                 一鍵啟動（呼叫 setup_and_run.py）
 ├── share.bat               成果展示用：開臨時的公開網址與 QR code（呼叫 share.py）
