@@ -24,7 +24,7 @@
                 <form method="post" novalidate>
                     {{ csrf_field() }}
                     {{ field("email", "學校信箱", "email", form.email,
-                             help="只接受 @nkust.edu.tw 信箱，例如 c113151139@nkust.edu.tw",
+                             help="只接受 @nkust.edu.tw 信箱，例如 c113xxxxxx@nkust.edu.tw",
                              attrs='required maxlength="100" autocomplete="email"') }}
                     {{ field("nickname", "暱稱", "text", form.nickname,
                              help="其他同學會看到的名字，最多 30 字",
